@@ -39,7 +39,11 @@ func Main() {
 		log.Printf("init: %v", err)
 		powerOff()
 	}
-	child := exec.Command("/proc/self/exe", "serve")
+	self, err := os.Executable()
+	if err != nil {
+		self = "/sbin/burrow-agent"
+	}
+	child := exec.Command(self, "serve")
 	child.Stdin = nil
 	child.Stdout = os.Stderr
 	child.Stderr = os.Stderr
@@ -105,8 +109,6 @@ func setupMachine() error {
 			overlayKB = n
 		}
 	}
-	// /proc is needed to read meminfo and cmdline; mount it on the lower
-	// root first, it is remounted in the new root below.
 	if err := mount("tmpfs", "/mnt", "tmpfs", unix.MS_NOSUID|unix.MS_NODEV,
 		fmt.Sprintf("size=%dk,mode=755", overlayKB)); err != nil {
 		return err

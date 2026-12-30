@@ -257,9 +257,9 @@ func (m *Manager) Create(ctx context.Context, opts CreateOptions) (Info, error) 
 	for _, sb := range m.sandboxes {
 		total += sb.info.MemMiB
 	}
-	if len(m.sandboxes) >= m.cfg.MaxSandboxes {
+	if n := len(m.sandboxes); n >= m.cfg.MaxSandboxes {
 		m.mu.Unlock()
-		return Info{}, fmt.Errorf("%w: %d sandboxes running", ErrCapacity, len(m.sandboxes))
+		return Info{}, fmt.Errorf("%w: %d sandboxes running", ErrCapacity, n)
 	}
 	if total+mem > m.cfg.MaxTotalMiB {
 		m.mu.Unlock()
