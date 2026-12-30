@@ -147,7 +147,12 @@ func (h *Hypervisor) removeDir(id string) {
 	_ = os.RemoveAll(filepath.Join(h.cfg.RunDir, id))
 }
 
-const jailCgroupParent = "burrow"
+const (
+	jailCgroupParent = "burrow"
+	// jailMemOverheadMiB is headroom for the VMM's own heap plus page
+	// cache it is charged for while writing or mapping snapshot files.
+	jailMemOverheadMiB = 128
+)
 
 // stage makes src visible inside the VM directory under name. A hard link
 // costs nothing and works inside a chroot; a symlink is the fallback when the
@@ -196,7 +201,7 @@ func (m *Machine) phase(name string, since time.Time) time.Time {
 }
 
 // start launches the VMM process and waits for its API socket.
-func (h *Hypervisor) start(ctx context.Context, id string, stage func(dir string) error) (*Machine, error) {
+func (h *Hypervisor) start(ctx context.Context, id string, memMiB int, stage func(dir string) error) (*Machine, error) {
 	if id == "" || strings.ContainsAny(id, "/. ") {
 		return nil, fmt.Errorf("invalid machine id %q", id)
 	}
@@ -243,8 +248,16 @@ func (h *Hypervisor) start(ctx context.Context, id string, stage func(dir string
 			"--cgroup-version", "2",
 			"--parent-cgroup", jailCgroupParent,
 			"--new-pid-ns",
-			"--",
+			// Host-side ceilings on the VMM process itself. The guest
+			// already cannot exceed its configured memory; these bound
+			// the VMM if it is ever made to misbehave.
+			"--cgroup", "pids.max=64",
+			"--resource-limit", "no-file=256",
 		}
+		if memMiB > 0 {
+			args = append(args, "--cgroup", fmt.Sprintf("memory.max=%d", int64(memMiB+jailMemOverheadMiB)<<20))
+		}
+		args = append(args, "--")
 		cmd = exec.Command(h.cfg.Jailer, append(args, fcArgs...)...)
 	} else {
 		cmd = exec.Command(h.cfg.Binary, append(fcArgs, "--id", id)...)
@@ -385,7 +398,7 @@ const vsockName = "v.sock"
 
 // Boot implements vmm.Hypervisor: a cold boot from kernel and root disk.
 func (h *Hypervisor) Boot(ctx context.Context, spec vmm.BootSpec) (vmm.Machine, error) {
-	m, err := h.start(ctx, spec.ID, func(dir string) error {
+	m, err := h.start(ctx, spec.ID, spec.MemMiB, func(dir string) error {
 		if err := h.stage(dir, h.cfg.Kernel, "vmlinux"); err != nil {
 			return err
 		}
@@ -429,7 +442,7 @@ func (h *Hypervisor) Boot(ctx context.Context, spec vmm.BootSpec) (vmm.Machine, 
 // load does not read the file up front and concurrent restores of the same
 // snapshot share its page cache copy-on-write.
 func (h *Hypervisor) Restore(ctx context.Context, spec vmm.RestoreSpec) (vmm.Machine, error) {
-	m, err := h.start(ctx, spec.ID, func(dir string) error {
+	m, err := h.start(ctx, spec.ID, spec.MemMiB, func(dir string) error {
 		if err := h.stage(dir, h.cfg.RootFS, "rootfs.ext4"); err != nil {
 			return err
 		}

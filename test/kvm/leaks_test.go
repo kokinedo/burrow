@@ -25,9 +25,11 @@ func vmmProcesses(runDir string) []string {
 			continue
 		}
 		cwd, _ := os.Readlink("/proc/" + pid + "/cwd")
-		root, _ := os.Readlink("/proc/" + pid + "/root")
-		if strings.HasPrefix(cwd, runDir) || strings.HasPrefix(root, runDir) || strings.HasPrefix(exe, runDir) {
-			out = append(out, fmt.Sprintf("%s (cwd %s)", pid, cwd))
+		cg, _ := os.ReadFile("/proc/" + pid + "/cgroup")
+		// A jailed VMM has pivoted into its own mount namespace, so its
+		// cwd reads as "/" from here; its cgroup still identifies it.
+		if strings.HasPrefix(cwd, runDir) || strings.Contains(string(cg), "/burrow/sb-") {
+			out = append(out, fmt.Sprintf("%s (cwd %s, cgroup %s)", pid, cwd, strings.TrimSpace(string(cg))))
 		}
 	}
 	return out
@@ -67,5 +69,10 @@ func (e *env) assertNoLeaks(runDir, snapDir string) {
 	}
 	if left := dirEntries(snapDir); len(left) > 0 {
 		e.t.Errorf("leaked snapshot files: %v", left)
+	}
+	// The jailer makes one cgroup per VM; they must be gone too.
+	cgs, _ := filepath.Glob("/sys/fs/cgroup/burrow/sb-*")
+	if len(cgs) > 0 {
+		e.t.Errorf("leaked jailer cgroups: %v", cgs)
 	}
 }

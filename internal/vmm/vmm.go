@@ -25,6 +25,9 @@ type RestoreSpec struct {
 	ID        string
 	StatePath string
 	MemPath   string
+	// MemMiB is the guest memory size recorded with the snapshot. It is
+	// only used to size host-side limits around the VMM process.
+	MemMiB int
 }
 
 // Hypervisor creates machines.

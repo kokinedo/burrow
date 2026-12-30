@@ -293,7 +293,7 @@ func (m *Manager) Create(ctx context.Context, opts CreateOptions) (Info, error) 
 	var phases []vmm.Phase
 	var err error
 	if snap != nil {
-		machine, err = m.cfg.Hypervisor.Restore(sctx, vmm.RestoreSpec{ID: sb.info.ID, StatePath: statePath, MemPath: memPath})
+		machine, err = m.cfg.Hypervisor.Restore(sctx, vmm.RestoreSpec{ID: sb.info.ID, StatePath: statePath, MemPath: memPath, MemMiB: mem})
 	} else {
 		machine, err = m.cfg.Hypervisor.Boot(sctx, vmm.BootSpec{ID: sb.info.ID, VCPUs: vcpus, MemMiB: mem})
 	}
