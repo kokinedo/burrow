@@ -36,6 +36,7 @@ func burrowHome() string {
 
 type hostOpts struct {
 	jailer       bool
+	restore      string // "", "uffd" or "file"
 	runDir       string
 	maxSandboxes int
 	memMiB       int
@@ -54,6 +55,10 @@ func newManager(o hostOpts) (*sandbox.Manager, *firecracker.Hypervisor, error) {
 		}
 		fcfg.Jailer = filepath.Join(home, "bin", "jailer")
 		fcfg.JailUID, fcfg.JailGID = 64000, 64000
+	}
+	fcfg.Restore = o.restore
+	if fcfg.Restore == "" {
+		fcfg.Restore = os.Getenv("BURROW_RESTORE")
 	}
 	hv, err := firecracker.New(fcfg)
 	if err != nil {

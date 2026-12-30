@@ -8,6 +8,14 @@ import (
 	"strings"
 )
 
+func commas(n int) string {
+	s := fmt.Sprint(n)
+	for i := len(s) - 3; i > 0; i -= 3 {
+		s = s[:i] + "," + s[i:]
+	}
+	return s
+}
+
 func row(name string, s Summary) string {
 	return fmt.Sprintf("| %s | %d | %.1f | %.1f | %.1f | %.1f | %.1f |\n", name, s.N, s.Min, s.P50, s.P90, s.P99, s.Max)
 }
@@ -91,21 +99,31 @@ func renderResults(r Results) string {
 		first, last := r.Fork[0], r.Fork[len(r.Fork)-1]
 		w("\nThe snapshot dominates and is paid once per fork, not once per child: going from %d to %d children adds %.1f ms at p50.\n", first.Children, last.Children, last.Total.P50-first.Total.P50)
 	}
-	ft := r.FirstTouch
+	u, f := r.FirstTouch, r.FirstTouchFile
 	w("\n## The deferred cost of a lazy restore\n\n")
-	w("Restore is fast because it does not read the memory file: Firecracker maps it and the guest faults pages in on first access. ")
-	w("That cost does not disappear, it moves. These are p50 over %d runs, timed inside the guest, for %d MiB:\n\n", ft.N, ft.MiB)
-	w("| operation | ms |\n|---|---|\n")
-	w("| allocate and fill %d MiB in a cold-booted sandbox | %.1f |\n", ft.MiB, ft.ColdAllocMs)
-	w("| allocate and fill %d MiB in a sandbox restored from a snapshot | %.1f |\n", ft.MiB, ft.RestoredAllocMs)
-	w("| forked child: first read of %d MiB inherited from the parent | %.1f |\n", ft.MiB, ft.ChildFirstReadMs)
-	w("| forked child: second read of the same memory | %.1f |\n", ft.ChildSecondReadMs)
-	w("| forked child: first write to every page of %d MiB inherited from the parent | %.1f |\n", ft.MiB, ft.ChildFirstWriteMs)
-	w("| forked child: second write to the same pages | %.1f |\n\n", ft.ChildSecondWriteMs)
-	w("First access to inherited memory costs about **%.0f microseconds per 4 KiB page for a read and %.0f for a write** here (%.1f and %.1f ms per MiB). ", ft.ChildUsPerPageRead, ft.ChildUsPerPageWrite, ft.ChildFirstReadMs/float64(ft.MiB), ft.ChildFirstWriteMs/float64(ft.MiB))
-	w("A write is the common case for a Python heap: merely reading an object updates its reference count, which writes to its page and forces a private copy. ")
-	w("Each fault is a guest exit, and under nested virtualization exits are slow, so this is the number most likely to improve on bare metal. ")
-	w("It sets the break-even for fork: forking pays off when the state a child would otherwise rebuild costs more than the snapshot plus faulting in the part of it the child actually touches.\n")
+	w("Restore is fast because it does not read the memory file: the guest faults pages in on first access. That cost does not disappear, it moves, and how much it costs depends on who serves the fault. ")
+	w("burrow has two restore backends. `file` is Firecracker's default: the VMM maps the memory file `MAP_PRIVATE` and the kernel serves faults from the page cache. ")
+	w("`uffd` (the default here) registers guest memory with userfaultfd and the control plane copies pages in, %d at a time.\n\n", 64)
+	w("All rows are p50 over %d runs, timed inside the guest. The flat buffer is %d MiB; the heap is %s small Python objects (2-tuples of strings).\n\n", u.N, u.MiB, commas(u.HeapObjects))
+	w("| operation | uffd (ms) | file (ms) |\n|---|---|---|\n")
+	w("| allocate and fill %d MiB, cold-booted sandbox (no restore involved) | %.1f | %.1f |\n", u.MiB, u.ColdAllocMs, f.ColdAllocMs)
+	w("| allocate and fill %d MiB, restored sandbox | %.1f | %.1f |\n", u.MiB, u.RestoredAllocMs, f.RestoredAllocMs)
+	w("| forked child: first read of the inherited %d MiB buffer | %.1f | %.1f |\n", u.MiB, u.ChildFirstReadMs, f.ChildFirstReadMs)
+	w("| forked child: second read | %.1f | %.1f |\n", u.ChildSecondReadMs, f.ChildSecondReadMs)
+	w("| forked child: first write to every page of the inherited buffer | %.1f | %.1f |\n", u.ChildFirstWriteMs, f.ChildFirstWriteMs)
+	w("| forked child: first write to pages it has already read | %.1f | %.1f |\n", u.ChildWriteAfterRd, f.ChildWriteAfterRd)
+	w("| parent: build the heap of %s objects | %.1f | %.1f |\n", commas(u.HeapObjects), u.HeapBuildMs, f.HeapBuildMs)
+	w("| forked child: first walk over the inherited heap | %.1f | %.1f |\n", u.HeapFirstWalkMs, f.HeapFirstWalkMs)
+	w("| forked child: second walk | %.1f | %.1f |\n\n", u.HeapSecondWalkMs, f.HeapSecondWalkMs)
+	w("With the file backend, a page that is read first is mapped read-only from the page cache, and the first write to it afterwards has to break that mapping and copy the page. ")
+	w("Per 4 KiB page that write-after-read costs about %.0f microseconds here, against %.0f for a plain first write. ", f.ChildWriteAfterRd*1000/float64(f.MiB*256), f.ChildFirstWriteMs*1000/float64(f.MiB*256))
+	w("Read-then-write is exactly what a Python heap does: looking at an object reads it and then updates its reference count on the same page. ")
+	if f.HeapFirstWalkMs > 0 && u.HeapFirstWalkMs > 0 {
+		w("That is why the first walk over an inherited heap takes %.0f ms with the file backend, %.1fx longer than building the heap from scratch, which would make fork pointless for this kind of state. ", f.HeapFirstWalkMs, f.HeapFirstWalkMs/f.HeapBuildMs)
+		w("The uffd backend installs a private writable page on the first fault of either kind, so the same walk takes %.0f ms (%.1fx faster).\n\n", u.HeapFirstWalkMs, f.HeapFirstWalkMs/u.HeapFirstWalkMs)
+	}
+	w("The trade is memory and a little start-up time. Restore p50 is %.1f ms with uffd and %.1f ms with file. ", r.Restore.P50, r.RestoreFile.P50)
+	w("With file, pages a guest only reads stay shared with every other VM restored from the same snapshot; with uffd every touched page is a private copy (see the memory table).\n")
 	w("\n## Exec round trip\n\n")
 	w("Measured on one restored sandbox, sequentially. Each exec opens a new vsock stream, so the figure includes connection setup.\n\n")
 	w("| operation | n | min | p50 | p90 | p99 | max |\n|---|---|---|---|---|---|---|\n")
@@ -118,10 +136,11 @@ func renderResults(r Results) string {
 	w("Host-side accounting of the Firecracker process from `/proc/<pid>/smaps_rollup`, averaged over idle sandboxes. The guest is configured with %d MiB.\n\n", r.GuestMiB)
 	w("| sandboxes | how started | RSS | PSS | private dirty |\n|---|---|---|---|---|\n")
 	w("| %d | cold boot | %.1f MiB | %.1f MiB | %.1f MiB |\n", r.MemCold.VMs, r.MemCold.RssMiB, r.MemCold.PssMiB, r.MemCold.PrivateDirtyMB)
-	w("| %d | restored from one snapshot, after running Python | %.1f MiB | %.1f MiB | %.1f MiB |\n\n", r.MemRestored.VMs, r.MemRestored.RssMiB, r.MemRestored.PssMiB, r.MemRestored.PrivateDirtyMB)
-	w("Restored guests map the snapshot's memory file `MAP_PRIVATE`. Pages a guest only reads are shared page cache; ")
-	w("only pages it writes become private. PSS divides shared pages among the processes sharing them, so it is the honest per-VM cost, and private dirty is what each additional sandbox really adds.\n\n")
-
+	w("| %d | restored from one snapshot (uffd), after running Python | %.1f MiB | %.1f MiB | %.1f MiB |\n", r.MemRestored.VMs, r.MemRestored.RssMiB, r.MemRestored.PssMiB, r.MemRestored.PrivateDirtyMB)
+	w("| %d | restored from one snapshot (file), after running Python | %.1f MiB | %.1f MiB | %.1f MiB |\n\n", r.MemRestoredFile.VMs, r.MemRestoredFile.RssMiB, r.MemRestoredFile.PssMiB, r.MemRestoredFile.PrivateDirtyMB)
+	w("PSS divides shared pages among the processes sharing them, so it is the honest per-VM cost. ")
+	w("A cold-booted guest has touched most of what it will ever touch during boot. A restored guest only pays for the pages it touches after the restore. ")
+	w("With the file backend the pages it merely reads are shared page cache, which is why its PSS is the lowest; with uffd they are private copies, brought in %d KiB at a time.\n\n", 256)
 	w("## Concurrency\n\n")
 	c := r.Concurrent
 	w("%d sandboxes restored from the template with %d creates in flight at a time: all running after **%.0f ms**. ", c.VMs, c.Parallelism, c.StartAllMs)

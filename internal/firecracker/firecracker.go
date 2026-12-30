@@ -48,6 +48,14 @@ type Config struct {
 	JailUID int
 	JailGID int
 
+	// Restore selects how restored guests get their memory: "uffd" (the
+	// default) serves page faults from this process with userfaultfd,
+	// "file" lets Firecracker map the memory file MAP_PRIVATE. See
+	// uffd.go for the trade-off.
+	Restore string
+	// UffdChunkPages is how many 4 KiB pages are copied per fault.
+	UffdChunkPages int
+
 	// Console keeps the guest serial console and writes it to the VM log.
 	// It is off by default: it slows boot and is a guest-writable channel.
 	Console bool
@@ -74,6 +82,16 @@ func New(cfg Config) (*Hypervisor, error) {
 		if cfg.JailUID == 0 || cfg.JailGID == 0 {
 			return nil, errors.New("jailer requires a non-root JailUID and JailGID")
 		}
+	}
+	switch cfg.Restore {
+	case "":
+		cfg.Restore = RestoreUffd
+	case RestoreUffd, RestoreFile:
+	default:
+		return nil, fmt.Errorf("unknown restore backend %q (want %q or %q)", cfg.Restore, RestoreUffd, RestoreFile)
+	}
+	if cfg.UffdChunkPages <= 0 {
+		cfg.UffdChunkPages = 64
 	}
 	if cfg.LogLevel == "" {
 		cfg.LogLevel = "Warning"
@@ -182,6 +200,7 @@ type Machine struct {
 
 	killOnce sync.Once
 	phases   []vmm.Phase
+	uffd     *uffdHandler
 }
 
 func (m *Machine) ID() string            { return m.id }
@@ -396,6 +415,12 @@ func (m *Machine) call(ctx context.Context, method, path string, body any) error
 
 const vsockName = "v.sock"
 
+// Restore backends.
+const (
+	RestoreUffd = "uffd"
+	RestoreFile = "file"
+)
+
 // Boot implements vmm.Hypervisor: a cold boot from kernel and root disk.
 func (h *Hypervisor) Boot(ctx context.Context, spec vmm.BootSpec) (vmm.Machine, error) {
 	m, err := h.start(ctx, spec.ID, spec.MemMiB, func(dir string) error {
@@ -438,10 +463,12 @@ func (h *Hypervisor) Boot(ctx context.Context, spec vmm.BootSpec) (vmm.Machine, 
 }
 
 // Restore implements vmm.Hypervisor: start a VMM and load a snapshot into it.
-// Guest memory is mapped MAP_PRIVATE from the snapshot's memory file, so the
-// load does not read the file up front and concurrent restores of the same
-// snapshot share its page cache copy-on-write.
+// Either way the load does not read the memory file up front: guest pages are
+// brought in on first access, by this process (uffd) or by the kernel from a
+// MAP_PRIVATE mapping of the file (file).
 func (h *Hypervisor) Restore(ctx context.Context, spec vmm.RestoreSpec) (vmm.Machine, error) {
+	useUffd := h.cfg.Restore == RestoreUffd
+	var handler *uffdHandler
 	m, err := h.start(ctx, spec.ID, spec.MemMiB, func(dir string) error {
 		if err := h.stage(dir, h.cfg.RootFS, "rootfs.ext4"); err != nil {
 			return err
@@ -449,26 +476,53 @@ func (h *Hypervisor) Restore(ctx context.Context, spec vmm.RestoreSpec) (vmm.Mac
 		if err := h.stage(dir, spec.StatePath, "restore.state"); err != nil {
 			return err
 		}
-		return h.stage(dir, spec.MemPath, "restore.mem")
+		if !useUffd {
+			return h.stage(dir, spec.MemPath, "restore.mem")
+		}
+		// The VMM never opens the memory file in this mode; it only
+		// gets pages, through the socket it finds in its directory.
+		sock := filepath.Join(dir, "uffd.sock")
+		uh, err := startUffd(sock, spec.MemPath, h.cfg.UffdChunkPages)
+		if err != nil {
+			return fmt.Errorf("uffd: %w", err)
+		}
+		handler = uh
+		if h.cfg.Jailer != "" {
+			_ = os.Chown(sock, h.cfg.JailUID, h.cfg.JailGID)
+		}
+		return nil
 	})
 	if err != nil {
+		if handler != nil {
+			handler.Close()
+		}
 		return nil, err
 	}
+	m.uffd = handler
 	t := time.Now()
+	backend := map[string]any{"backend_type": "File", "backend_path": "restore.mem"}
+	if useUffd {
+		backend = map[string]any{"backend_type": "Uffd", "backend_path": "uffd.sock"}
+	}
 	err = m.call(ctx, http.MethodPut, "/snapshot/load", map[string]any{
 		"snapshot_path": "restore.state",
-		"mem_backend":   map[string]any{"backend_type": "File", "backend_path": "restore.mem"},
+		"mem_backend":   backend,
 		"resume_vm":     true,
 	})
+	if err == nil && handler != nil {
+		err = handler.Err()
+	}
 	if err != nil {
 		_ = m.Kill()
 		return nil, err
 	}
-	// The mapping keeps the memory file's inode alive; the names are no
-	// longer needed. Dropping them here means a deleted snapshot frees its
-	// disk space as soon as the last VM restored from it exits.
-	_ = os.Remove(filepath.Join(m.dir, "restore.state"))
-	_ = os.Remove(filepath.Join(m.dir, "restore.mem"))
+	// The mapping (ours or the VMM's) keeps the memory file's inode alive;
+	// the names are no longer needed. Dropping them here means a deleted
+	// snapshot frees its disk space as soon as the last VM restored from
+	// it exits.
+	for _, name := range []string{"restore.state", "restore.mem", "uffd.sock"} {
+		_ = os.Remove(filepath.Join(m.dir, name))
+	}
 	m.phase("load_snapshot", t)
 	return m, nil
 }
@@ -572,6 +626,9 @@ func (m *Machine) Kill() error {
 		if m.http != nil {
 			m.http.CloseIdleConnections()
 		}
+		if m.uffd != nil {
+			m.uffd.Close()
+		}
 		m.h.removeDir(m.id)
 	})
 	return nil
@@ -604,6 +661,10 @@ func (m *Machine) Stats() (vmm.Stats, error) {
 		case "Shared_Clean:":
 			st.SharedCleanKB = v
 		}
+	}
+	if m.uffd != nil {
+		st.UffdFaults = m.uffd.faults.Load()
+		st.UffdCopiedKB = m.uffd.copied.Load() / 1024
 	}
 	return st, sc.Err()
 }

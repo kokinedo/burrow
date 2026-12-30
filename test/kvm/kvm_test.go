@@ -46,6 +46,7 @@ func setup(t *testing.T, tweak func(*sandbox.Config)) *env {
 		fcfg.Jailer = filepath.Join(h, "bin", "jailer")
 		fcfg.JailUID, fcfg.JailGID = 64000, 64000
 	}
+	fcfg.Restore = os.Getenv("BURROW_RESTORE") // "", "uffd" or "file"
 	hv, err := firecracker.New(fcfg)
 	if err != nil {
 		t.Fatalf("hypervisor: %v", err)

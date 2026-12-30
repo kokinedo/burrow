@@ -5,6 +5,7 @@ package kvm
 import (
 	"context"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -46,6 +47,13 @@ func TestSnapshotRestore(t *testing.T) {
 	}
 	if got := e.py(src.ID, "print(counter)").out; got != "-1\n" {
 		t.Errorf("source session was affected: %q", got)
+	}
+	// Which backend served the restored guest's memory.
+	if st, err := e.m.MachineStats(r.ID); err == nil {
+		t.Logf("restored VMM: RSS %.1f MiB, PSS %.1f MiB, userfaultfd served %d faults (%.1f MiB)", float64(st.RssKB)/1024, float64(st.PssKB)/1024, st.UffdFaults, float64(st.UffdCopiedKB)/1024)
+		if os.Getenv("BURROW_RESTORE") != "file" && st.UffdFaults == 0 {
+			t.Error("uffd backend is the default but served no faults")
+		}
 	}
 	// The guest clock was corrected after the restore.
 	clock := e.sh(r.ID, "date +%s").out

@@ -72,4 +72,8 @@ type Stats struct {
 	PrivateDirtyKB int64 `json:"private_dirty_kb"`
 	SharedCleanKB  int64 `json:"shared_clean_kb"`
 	PrivateCleanKB int64 `json:"private_clean_kb"`
+	// Page faults served from the snapshot by the userfaultfd handler, and
+	// how much memory that brought in. Zero for cold boots.
+	UffdFaults   int64 `json:"uffd_faults,omitempty"`
+	UffdCopiedKB int64 `json:"uffd_copied_kb,omitempty"`
 }

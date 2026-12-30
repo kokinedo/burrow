@@ -34,8 +34,9 @@ while True:
         exec(compile(src, "<cell>", "exec"), ns)
     except SystemExit as e:
         rc = e.code if isinstance(e.code, int) else (0 if e.code is None else 1)
-    except BaseException:
-        traceback.print_exc()
+    except BaseException as e:
+        # Drop this file's own frame so the traceback starts in the cell.
+        traceback.print_exception(type(e), e, e.__traceback__.tb_next)
         rc = 1
     for stream in (sys.stdout, sys.stderr):
         try:

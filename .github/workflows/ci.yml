@@ -1,0 +1,61 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: gofmt
+        run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+      - name: vet (linux and windows, the CLI is a client on both)
+        run: |
+          go vet ./...
+          GOOS=windows go vet ./...
+      # Manager, API and protocol tests run against the fake hypervisor.
+      # The guest agent's exec and session code runs for real on the runner
+      # (unprivileged, without cgroups). Nothing here needs KVM.
+      - name: unit tests
+        run: go test -race -count=1 ./...
+      - name: build
+        run: |
+          go build -o bin/burrow ./cmd/burrow
+          CGO_ENABLED=0 go build -ldflags "-s -w" -o bin/burrow-agent ./cmd/burrow-agent
+          GOOS=windows go build -o bin/burrow.exe ./cmd/burrow
+
+  # The integration tests boot real microVMs. Hosted runners expose /dev/kvm
+  # on Linux x86_64, but that is not a guarantee, so this job is opt-in and
+  # skips itself if KVM is missing.
+  kvm:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[kvm]')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: check for KVM
+        id: kvm
+        run: |
+          if [ -e /dev/kvm ]; then echo "present=true" >> "$GITHUB_OUTPUT"; else echo "no /dev/kvm on this runner"; fi
+      - name: integration tests
+        if: steps.kvm.outputs.present == 'true'
+        run: |
+          sudo chmod 666 /dev/kvm
+          export BURROW_HOME="$HOME/.burrow"
+          make assets
+          make agent
+          sudo -E env "PATH=$PATH" scripts/build-rootfs.sh bin/burrow-agent
+          sudo chown -R "$USER" "$BURROW_HOME"
+          sudo -E env "PATH=$PATH" BURROW_KVM=1 go test -count=1 -timeout 20m -v ./test/kvm/

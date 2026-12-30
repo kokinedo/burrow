@@ -93,18 +93,11 @@ type Results struct {
 
 	// FirstTouch quantifies the cost that a lazy restore defers: the first
 	// access to each page of restored memory faults it in from the snapshot.
-	FirstTouch struct {
-		MiB                 int     `json:"mib"`
-		N                   int     `json:"n"`
-		ColdAllocMs         float64 `json:"cold_boot_allocate_and_fill_ms_p50"`
-		RestoredAllocMs     float64 `json:"restored_allocate_and_fill_ms_p50"`
-		ChildFirstReadMs    float64 `json:"fork_child_first_read_of_inherited_ms_p50"`
-		ChildSecondReadMs   float64 `json:"fork_child_second_read_ms_p50"`
-		ChildFirstWriteMs   float64 `json:"fork_child_first_write_of_inherited_ms_p50"`
-		ChildSecondWriteMs  float64 `json:"fork_child_second_write_ms_p50"`
-		ChildUsPerPageRead  float64 `json:"fork_child_first_read_us_per_4k_page"`
-		ChildUsPerPageWrite float64 `json:"fork_child_first_write_us_per_4k_page"`
-	} `json:"first_touch"`
+	// It is measured for both restore backends.
+	FirstTouch      FirstTouch `json:"first_touch_uffd"`
+	FirstTouchFile  FirstTouch `json:"first_touch_file"`
+	RestoreFile     Summary    `json:"restore_file_backend_ms"`
+	MemRestoredFile MemRow     `json:"memory_restored_idle_file_backend"`
 
 	Concurrent struct {
 		VMs         int     `json:"vms"`
@@ -113,6 +106,119 @@ type Results struct {
 		TotalPssMiB float64 `json:"total_pss_mib"`
 		AllAnswered bool    `json:"all_answered"`
 	} `json:"max_concurrent"`
+}
+
+// FirstTouch is one backend's first-access costs, p50 in milliseconds, timed
+// inside the guest.
+type FirstTouch struct {
+	Backend           string  `json:"backend"`
+	MiB               int     `json:"mib"`
+	N                 int     `json:"n"`
+	ColdAllocMs       float64 `json:"cold_boot_allocate_and_fill_ms"`
+	RestoredAllocMs   float64 `json:"restored_allocate_and_fill_ms"`
+	ChildFirstReadMs  float64 `json:"fork_child_first_read_ms"`
+	ChildSecondReadMs float64 `json:"fork_child_second_read_ms"`
+	ChildFirstWriteMs float64 `json:"fork_child_first_write_ms"`
+	ChildWriteAfterRd float64 `json:"fork_child_first_write_after_read_ms"`
+	HeapObjects       int     `json:"heap_objects"`
+	HeapBuildMs       float64 `json:"heap_build_in_parent_ms"`
+	HeapFirstWalkMs   float64 `json:"fork_child_first_heap_walk_ms"`
+	HeapSecondWalkMs  float64 `json:"fork_child_second_heap_walk_ms"`
+}
+
+func measureFirstTouch(ctx context.Context, m *sandbox.Manager, backend string, iters int) (FirstTouch, error) {
+	const mib = 64
+	const objects = 400_000
+	ft := FirstTouch{Backend: backend, MiB: mib, N: iters, HeapObjects: objects}
+	num := func(id, code string) (float64, error) {
+		var got []byte
+		st, err := m.Run(ctx, id, code, time.Minute, func(_ string, p []byte) { got = append(got, p...) })
+		if err != nil || st.Code != 0 {
+			return 0, fmt.Errorf("first-touch probe failed: %v %+v %s", err, st, got)
+		}
+		var v float64
+		_, err = fmt.Sscanf(string(got), "%f", &v)
+		return v, err
+	}
+	timed := func(body string) string {
+		return "import time\n_t = time.perf_counter()\n" + body + "\nprint((time.perf_counter() - _t) * 1000)"
+	}
+	alloc := timed(fmt.Sprintf("_b = bytearray(b'\\x01') * (%d << 20)", mib)) + "\ndel _b"
+	read := timed("_s = sum(memoryview(buf)[::4096])")
+	write := timed("buf[::4096] = bytes(len(buf) // 4096)")
+	build := timed(fmt.Sprintf("objs = [(str(i), '%%.1f' %% (i * 0.37)) for i in range(%d)]", objects))
+	walk := timed("_n = 0\nfor _a, _b in objs: _n += len(_b)")
+	var coldA, restA, r1, r2, w1, war, hb, h1, h2 []float64
+	for i := 0; i < iters; i++ {
+		c, err := m.Create(ctx, sandbox.CreateOptions{Cold: true})
+		if err != nil {
+			return ft, err
+		}
+		v, err := num(c.ID, alloc)
+		_ = m.Destroy(c.ID)
+		if err != nil {
+			return ft, err
+		}
+		coldA = append(coldA, v)
+
+		p, err := m.Create(ctx, sandbox.CreateOptions{})
+		if err != nil {
+			return ft, err
+		}
+		ids := []string{p.ID}
+		cleanup := func() {
+			for _, id := range ids {
+				_ = m.Destroy(id)
+			}
+		}
+		if v, err = num(p.ID, alloc); err != nil {
+			cleanup()
+			return ft, err
+		}
+		restA = append(restA, v)
+		// State to inherit: a flat buffer and a heap of small objects.
+		if _, err := m.Run(ctx, p.ID, fmt.Sprintf("import os\nbuf = bytearray(os.urandom(4096) * (%d * 256))", mib), time.Minute, nil); err != nil {
+			cleanup()
+			return ft, err
+		}
+		if v, err = num(p.ID, build); err != nil {
+			cleanup()
+			return ft, err
+		}
+		hb = append(hb, v)
+		f, err := m.Fork(ctx, p.ID, 3)
+		if err != nil {
+			cleanup()
+			return ft, err
+		}
+		reader, writer, walker := f.Children[0].ID, f.Children[1].ID, f.Children[2].ID
+		ids = append(ids, reader, writer, walker)
+		probes := []struct {
+			id, code string
+			dst      *[]float64
+		}{
+			{reader, read, &r1}, {reader, read, &r2},
+			// The reader's pages are now mapped. Writing to them is the
+			// path that is expensive with the file backend.
+			{reader, write, &war},
+			{writer, write, &w1},
+			{walker, walk, &h1}, {walker, walk, &h2},
+		}
+		for _, pr := range probes {
+			if v, err = num(pr.id, pr.code); err != nil {
+				cleanup()
+				return ft, err
+			}
+			*pr.dst = append(*pr.dst, v)
+		}
+		cleanup()
+	}
+	p50 := func(xs []float64) float64 { return summarize(xs).P50 }
+	ft.ColdAllocMs, ft.RestoredAllocMs = p50(coldA), p50(restA)
+	ft.ChildFirstReadMs, ft.ChildSecondReadMs = p50(r1), p50(r2)
+	ft.ChildFirstWriteMs, ft.ChildWriteAfterRd = p50(w1), p50(war)
+	ft.HeapBuildMs, ft.HeapFirstWalkMs, ft.HeapSecondWalkMs = p50(hb), p50(h1), p50(h2)
+	return ft, nil
 }
 
 func phaseMeans(acc map[string][]float64) map[string]float64 {
@@ -281,82 +387,9 @@ func bench(ctx context.Context, args []string) error {
 	_ = m.Destroy(sb.ID)
 
 	// First touch: what lazy restore costs later.
-	step("first-touch cost")
-	{
-		const mib = 64
-		iters := n(7)
-		num := func(id, code string) (float64, error) {
-			var got []byte
-			st, err := m.Run(ctx, id, code, time.Minute, func(_ string, p []byte) { got = append(got, p...) })
-			if err != nil || st.Code != 0 {
-				return 0, fmt.Errorf("first-touch probe failed: %v %+v %s", err, st, got)
-			}
-			var v float64
-			_, err = fmt.Sscanf(string(got), "%f", &v)
-			return v, err
-		}
-		alloc := fmt.Sprintf("import time\n_t = time.perf_counter()\n_b = bytearray(b'\\x01') * (%d << 20)\nprint((time.perf_counter() - _t) * 1000)\ndel _b", mib)
-		read := "import time\n_t = time.perf_counter()\n_s = sum(memoryview(buf)[::4096])\nprint((time.perf_counter() - _t) * 1000)"
-		write := "import time\n_t = time.perf_counter()\nbuf[::4096] = bytes(len(buf) // 4096)\nprint((time.perf_counter() - _t) * 1000)"
-		var coldA, restA, first, second, firstW, secondW []float64
-		for i := 0; i < iters; i++ {
-			c, err := m.Create(ctx, sandbox.CreateOptions{Cold: true})
-			if err != nil {
-				return err
-			}
-			v, err := num(c.ID, alloc)
-			if err != nil {
-				return err
-			}
-			coldA = append(coldA, v)
-			_ = m.Destroy(c.ID)
-
-			r, err := m.Create(ctx, sandbox.CreateOptions{})
-			if err != nil {
-				return err
-			}
-			if v, err = num(r.ID, alloc); err != nil {
-				return err
-			}
-			restA = append(restA, v)
-			// Inherited data: fill in the parent, read in a forked child.
-			if _, err := m.Run(ctx, r.ID, fmt.Sprintf("import os\nbuf = bytearray(os.urandom(4096) * (%d * 256))", mib), time.Minute, nil); err != nil {
-				return err
-			}
-			f, err := m.Fork(ctx, r.ID, 2)
-			if err != nil {
-				return err
-			}
-			// One child only reads the inherited pages, the other
-			// writes to each of them (which forces a private copy).
-			reader, writer := f.Children[0].ID, f.Children[1].ID
-			if v, err = num(reader, read); err != nil {
-				return err
-			}
-			first = append(first, v)
-			if v, err = num(reader, read); err != nil {
-				return err
-			}
-			second = append(second, v)
-			if v, err = num(writer, write); err != nil {
-				return err
-			}
-			firstW = append(firstW, v)
-			if v, err = num(writer, write); err != nil {
-				return err
-			}
-			secondW = append(secondW, v)
-			for _, id := range []string{reader, writer, r.ID} {
-				_ = m.Destroy(id)
-			}
-		}
-		ft := &res.FirstTouch
-		ft.MiB, ft.N = mib, iters
-		ft.ColdAllocMs, ft.RestoredAllocMs = summarize(coldA).P50, summarize(restA).P50
-		ft.ChildFirstReadMs, ft.ChildSecondReadMs = summarize(first).P50, summarize(second).P50
-		ft.ChildFirstWriteMs, ft.ChildSecondWriteMs = summarize(firstW).P50, summarize(secondW).P50
-		perPage := func(ms float64) float64 { return math.Round(ms*1000/float64(mib*256)*10) / 10 }
-		ft.ChildUsPerPageRead, ft.ChildUsPerPageWrite = perPage(ft.ChildFirstReadMs), perPage(ft.ChildFirstWriteMs)
+	step("first-touch cost (uffd backend)")
+	if res.FirstTouch, err = measureFirstTouch(ctx, m, "uffd", n(7)); err != nil {
+		return err
 	}
 
 	// Memory: what an idle VM costs the host.
@@ -450,6 +483,60 @@ func bench(ctx context.Context, args []string) error {
 	}
 	wg.Wait()
 	m.Close()
+
+	// The file backend (Firecracker's default restore), for comparison.
+	step("file backend: restore x%d, first-touch, memory", n(100))
+	{
+		fm, _, err := newManager(hostOpts{runDir: "run-bench", restore: "file", logLevel: slog.LevelError})
+		if err != nil {
+			return err
+		}
+		if _, err := fm.Warm(ctx, TemplatePrelude); err != nil {
+			fm.Close()
+			return err
+		}
+		var xs []float64
+		for i := 0; i < n(100); i++ {
+			c, err := fm.Create(ctx, sandbox.CreateOptions{})
+			if err != nil {
+				fm.Close()
+				return err
+			}
+			xs = append(xs, c.ReadyMs)
+			_ = fm.Destroy(c.ID)
+		}
+		res.RestoreFile = summarize(xs)
+		if res.FirstTouchFile, err = measureFirstTouch(ctx, fm, "file", n(7)); err != nil {
+			fm.Close()
+			return err
+		}
+		var fids []string
+		for i := 0; i < 20; i++ {
+			c, err := fm.Create(ctx, sandbox.CreateOptions{})
+			if err != nil {
+				fm.Close()
+				return err
+			}
+			fids = append(fids, c.ID)
+			if _, err := fm.Run(ctx, c.ID, fmt.Sprintf("print(%d * 2)", i), 30*time.Second, nil); err != nil {
+				fm.Close()
+				return err
+			}
+		}
+		time.Sleep(500 * time.Millisecond)
+		row := MemRow{VMs: len(fids), GuestMiB: 256}
+		for _, id := range fids {
+			if st, err := fm.MachineStats(id); err == nil {
+				row.RssMiB += float64(st.RssKB) / 1024
+				row.PssMiB += float64(st.PssKB) / 1024
+				row.PrivateDirtyMB += float64(st.PrivateDirtyKB) / 1024
+			}
+		}
+		r1 := func(x float64) float64 { return math.Round(x/float64(len(fids))*10) / 10 }
+		row.RssMiB, row.PssMiB, row.PrivateDirtyMB = r1(row.RssMiB), r1(row.PssMiB), r1(row.PrivateDirtyMB)
+		res.MemRestoredFile = row
+		fm.Close()
+	}
 
 	// The same two start-up measurements under the jailer.
 	if os.Geteuid() == 0 {
