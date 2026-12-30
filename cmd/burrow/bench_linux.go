@@ -241,8 +241,32 @@ func bench(ctx context.Context, args []string) error {
 	md := fs.String("md", "docs/RESULTS.md", "write the Markdown report here")
 	scale := fs.Float64("scale", 1, "multiply iteration counts (0.1 for a quick run)")
 	concurrent := fs.Int("concurrent", 100, "how many VMs to run at once in the concurrency test")
+	previous := fs.String("previous", "", "an earlier results.json to show next to this run")
+	render := fs.Bool("render", false, "do not measure: regenerate the Markdown report from -out")
 	if err := fs.Parse(args); err != nil {
 		return err
+	}
+	var prev *Results
+	if *previous != "" {
+		b, err := os.ReadFile(*previous)
+		if err != nil {
+			return err
+		}
+		prev = &Results{}
+		if err := json.Unmarshal(b, prev); err != nil {
+			return err
+		}
+	}
+	if *render {
+		b, err := os.ReadFile(*out)
+		if err != nil {
+			return err
+		}
+		var r Results
+		if err := json.Unmarshal(b, &r); err != nil {
+			return err
+		}
+		return os.WriteFile(*md, []byte(renderResults(r, prev)), 0o644)
 	}
 	n := func(base int) int {
 		v := int(float64(base) * *scale)
@@ -581,7 +605,7 @@ func bench(ctx context.Context, args []string) error {
 		return err
 	}
 	if *md != "" {
-		if err := os.WriteFile(*md, []byte(renderResults(res)), 0o644); err != nil {
+		if err := os.WriteFile(*md, []byte(renderResults(res, prev)), 0o644); err != nil {
 			return err
 		}
 	}

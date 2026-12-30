@@ -44,7 +44,7 @@ func phaseList(m map[string]float64, order []string) string {
 
 // renderResults turns a benchmark run into docs/RESULTS.md. The file is
 // generated so that every number in it comes from a run, never from memory.
-func renderResults(r Results) string {
+func renderResults(r Results, prev *Results) string {
 	var b strings.Builder
 	w := func(format string, a ...any) { fmt.Fprintf(&b, format, a...) }
 	w("# Measured results\n\n")
@@ -80,7 +80,7 @@ func renderResults(r Results) string {
 	if r.JailerNote != "" {
 		w("%s\n\n", r.JailerNote)
 	} else if r.RestoreJailer != nil {
-		w("The jailer adds about %.0f ms to a restore at p50: it builds a chroot, new mount and PID namespaces and a cgroup, then drops privileges, before the VMM starts.\n\n", r.RestoreJailer.P50-r.Restore.P50)
+		w("The jailer rows were measured last, several minutes after the others. In this run a jailed restore was %.0f ms slower at p50: the jailer builds a chroot, new mount and PID namespaces and a cgroup, then drops privileges, before the VMM starts.\n\n", r.RestoreJailer.P50-r.Restore.P50)
 	}
 
 	w("## Snapshot\n\n")
@@ -115,6 +115,7 @@ func renderResults(r Results) string {
 	w("| parent: build the heap of %s objects | %.1f | %.1f |\n", commas(u.HeapObjects), u.HeapBuildMs, f.HeapBuildMs)
 	w("| forked child: first walk over the inherited heap | %.1f | %.1f |\n", u.HeapFirstWalkMs, f.HeapFirstWalkMs)
 	w("| forked child: second walk | %.1f | %.1f |\n\n", u.HeapSecondWalkMs, f.HeapSecondWalkMs)
+	w("The first row involves no restore at all, so it should be the same in both columns. It is the noise gauge for this table: the two backends were measured minutes apart on a machine that was also doing other work.\n\n")
 	w("With the file backend, a page that is read first is mapped read-only from the page cache, and the first write to it afterwards has to break that mapping and copy the page. ")
 	w("Per 4 KiB page that write-after-read costs about %.0f microseconds here, against %.0f for a plain first write. ", f.ChildWriteAfterRd*1000/float64(f.MiB*256), f.ChildFirstWriteMs*1000/float64(f.MiB*256))
 	w("Read-then-write is exactly what a Python heap does: looking at an object reads it and then updates its reference count on the same page. ")
@@ -151,5 +152,45 @@ func renderResults(r Results) string {
 	}
 	w("Together they held about %.0f MiB of host memory (sum of PSS) against %d MiB of configured guest memory.\n\n", c.TotalPssMiB, c.VMs*r.GuestMiB)
 	w("This is the largest number I ran, not a discovered limit.\n")
+	if prev != nil {
+		w("\n## Run-to-run variation\n\n")
+		w("The machine was shared with other workloads while these were measured, and it shows. This table puts the run reported above next to an earlier full run (%s) of the same binary. ", prev.MeasuredAt)
+		w("Where the two disagree, believe the ratio between rows measured close together in time, not a single absolute value. Both JSON files are in this directory.\n\n")
+		w("| metric (p50, ms) | this run | earlier run |\n|---|---|---|\n")
+		f3 := func(x Results) float64 {
+			for _, f := range x.Fork {
+				if f.Children == 3 {
+					return f.Total.P50
+				}
+			}
+			return 0
+		}
+		jl := func(x Results) float64 {
+			if x.RestoreJailer == nil {
+				return 0
+			}
+			return x.RestoreJailer.P50
+		}
+		for _, m := range []struct {
+			name string
+			a, b float64
+		}{
+			{"cold boot", r.ColdBoot.P50, prev.ColdBoot.P50},
+			{"restore (uffd)", r.Restore.P50, prev.Restore.P50},
+			{"restore (file)", r.RestoreFile.P50, prev.RestoreFile.P50},
+			{"restore under the jailer", jl(r), jl(*prev)},
+			{"snapshot", r.SnapshotTotal.P50, prev.SnapshotTotal.P50},
+			{"fork of 3", f3(r), f3(*prev)},
+			{"exec `/bin/true`", r.ExecTrue.P50, prev.ExecTrue.P50},
+			{"control: fill 64 MiB after cold boot, measured during the uffd phase", r.FirstTouch.ColdAllocMs, prev.FirstTouch.ColdAllocMs},
+			{"control: fill 64 MiB after cold boot, measured during the file phase", r.FirstTouchFile.ColdAllocMs, prev.FirstTouchFile.ColdAllocMs},
+			{"child's first walk of inherited heap (uffd)", r.FirstTouch.HeapFirstWalkMs, prev.FirstTouch.HeapFirstWalkMs},
+			{"child's first walk of inherited heap (file)", r.FirstTouchFile.HeapFirstWalkMs, prev.FirstTouchFile.HeapFirstWalkMs},
+		} {
+			w("| %s | %.1f | %.1f |\n", m.name, m.a, m.b)
+		}
+		w("\nThe two control rows measure the same thing and should be equal within a run. In this run the file phase was the disturbed one; in the earlier run the uffd phase was. ")
+		w("The uffd advantage on the heap walk was %.1fx in this run and %.1fx in the earlier one, so the direction is stable and the size is not.\n", r.FirstTouchFile.HeapFirstWalkMs/r.FirstTouch.HeapFirstWalkMs, prev.FirstTouchFile.HeapFirstWalkMs/prev.FirstTouch.HeapFirstWalkMs)
+	}
 	return b.String()
 }

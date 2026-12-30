@@ -96,6 +96,7 @@ func serve(ctx context.Context, args []string) error {
 	addr := fs.String("addr", "127.0.0.1:8103", "listen address")
 	jailer := fs.Bool("jailer", false, "run every VMM under the Firecracker jailer (needs root)")
 	noTemplate := fs.Bool("no-template", false, "do not build the template snapshot; every create is a cold boot")
+	restore := fs.String("restore", "", "restore backend: uffd or file (default: uffd when permitted, else file)")
 	max := fs.Int("max-sandboxes", 64, "maximum concurrent sandboxes")
 	mem := fs.Int("mem", 256, "default guest memory in MiB")
 	if err := fs.Parse(args); err != nil {
@@ -105,11 +106,12 @@ func serve(ctx context.Context, args []string) error {
 	if host, _, _ := net.SplitHostPort(*addr); token == "" && host != "127.0.0.1" && host != "localhost" && host != "::1" {
 		return errors.New("refusing to listen on a non-loopback address without BURROW_TOKEN: this API runs arbitrary code")
 	}
-	m, _, err := newManager(hostOpts{jailer: *jailer, maxSandboxes: *max, memMiB: *mem, logLevel: slog.LevelInfo})
+	m, hv, err := newManager(hostOpts{jailer: *jailer, restore: *restore, maxSandboxes: *max, memMiB: *mem, logLevel: slog.LevelInfo})
 	if err != nil {
 		return err
 	}
 	defer m.Close()
+	slog.Info("restore backend", "backend", hv.RestoreBackend())
 	if !*noTemplate {
 		t := time.Now()
 		snap, err := m.Warm(ctx, TemplatePrelude)

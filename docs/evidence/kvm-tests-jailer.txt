@@ -1,0 +1,60 @@
+# 2026-12-30T03:20:34Z  6.18.58.1-microsoft-standard-WSL2  BURROW_JAILER=1 BURROW_RESTORE=uffd
+=== RUN   TestSnapshotRestore
+    fork_test.go:29: snapshot: 256.0 MiB, pause 0.8 ms, write 1655.5 ms, resume 0.7 ms
+    fork_test.go:36: restore ready in 342.1 ms, phases [{Name:stage_files Duration:765.309µs Ms:0.765} {Name:vmm_api_ready Duration:64.901104ms Ms:64.901} {Name:load_snapshot Duration:163.77893ms Ms:163.778} {Name:agent_ready Duration:110.375826ms Ms:110.375}]
+    fork_test.go:53: restored VMM: RSS 44.4 MiB, PSS 44.4 MiB, userfaultfd served 164 faults (41.0 MiB)
+--- PASS: TestSnapshotRestore (3.65s)
+=== RUN   TestForkLiveSession
+    fork_test.go:87: fork of 3: snapshot 1773.9 ms, restore 635.9 ms, total 2409.9 ms
+    fork_test.go:127: as documented, userspace PRNG state is shared by children: random.random() = 0.32383276483316237 in all three
+--- PASS: TestForkLiveSession (7.96s)
+=== RUN   TestManyConcurrentRestores
+    fork_test.go:181: 24 sandboxes restored and exercised concurrently in 2.214s
+--- PASS: TestManyConcurrentRestores (7.89s)
+=== RUN   TestJailerConfinement
+    jailer_test.go:50: VMM pid 263323: uid [64000 64000 64000 64000], NSpid [263323 1], seccomp mode 2, no_new_privs 1
+    jailer_test.go:51: VMM filesystem root contains: [dev fc.sock firecracker firecracker.pid rootfs.ext4 run v.sock vmlinux vmm.log vmm.pid]
+    jailer_test.go:52: VMM cgroup: 0::/burrow/sb-7bb803218d
+    jailer_test.go:76: cgroup memory.max = 402653184
+    jailer_test.go:76: cgroup pids.max = 64
+--- PASS: TestJailerConfinement (0.98s)
+=== RUN   TestSeccompActive
+    jailer_test.go:95: VMM Seccomp:	2
+--- PASS: TestSeccompActive (1.10s)
+=== RUN   TestColdBootAndExec
+    kvm_test.go:127: cold boot ready in 826.9 ms, phases [{Name:stage_files Duration:61.08µs Ms:0.061} {Name:vmm_api_ready Duration:124.359576ms Ms:124.359} {Name:configure_and_start Duration:80.458678ms Ms:80.458} {Name:agent_ready Duration:619.005896ms Ms:619.005}]
+--- PASS: TestColdBootAndExec (1.16s)
+=== RUN   TestNoNetwork
+    security_test.go:42: network probe from inside the guest:
+        ('1.1.1.1', 443) blocked: Network unreachable
+        ('8.8.8.8', 53) blocked: Network unreachable
+        ('169.254.169.254', 80) blocked: Network unreachable
+        ('10.0.2.2', 8103) blocked: Network unreachable
+        dns blocked
+    security_test.go:52: as guest root:
+        1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 qdisc noqueue state UNKNOWN qlen 1000\    link/loopback 00:00:00:00:00:00 brd 00:00:00:00:00:00
+        routes: 0
+--- PASS: TestNoNetwork (5.90s)
+=== RUN   TestExecTimeoutKillsRunawayCode
+    security_test.go:65: runaway loop: status {Code:137 Signal:SIGKILL TimedOut:true Truncated:false OOMKilled:false DurationMs:504.942 VMKilled:false} after 506ms
+--- PASS: TestExecTimeoutKillsRunawayCode (0.92s)
+=== RUN   TestOutputCap
+    security_test.go:79: `yes`: 65536 bytes forwarded, status {Code:137 Signal:SIGKILL TimedOut:false Truncated:true OOMKilled:false DurationMs:9.341 VMKilled:false}, 10ms
+--- PASS: TestOutputCap (0.32s)
+=== RUN   TestForkBombIsContained
+    security_test.go:94: fork bomb: status {Code:137 Signal:SIGKILL TimedOut:true Truncated:false OOMKilled:false DurationMs:3047.691 VMKilled:false} after 3.051s; stderr tail "h: /bin/sh: /bin/sh: can't fork: Resource temporarily unavailable\ncan't fork: Resource temporarily unavailable\n/bin/sh: "
+    security_test.go:100: victim process count after cleanup (incl. header and ps itself): 56
+--- PASS: TestForkBombIsContained (4.17s)
+=== RUN   TestMemoryHogIsContained
+    security_test.go:114: memory hog in a 128 MiB guest: status {Code:137 Signal:SIGKILL TimedOut:false Truncated:false OOMKilled:true DurationMs:242.422 VMKilled:false}
+    security_test.go:122: host RSS of that VMM after the hog: 124.9 MiB (guest size 128 MiB)
+--- PASS: TestMemoryHogIsContained (0.91s)
+=== RUN   TestWedgedGuestIsDestroyed
+time=2026-12-29T22:21:22.863-05:00 level=WARN msg="agent unresponsive past deadline; destroying microVM" id=sb-5a076f8f0a
+    security_test.go:151: wedged guest: status {Code:-1 Signal: TimedOut:true Truncated:false OOMKilled:false DurationMs:2063.287 VMKilled:true} after 2.063s (output "freezing\n")
+--- PASS: TestWedgedGuestIsDestroyed (2.26s)
+=== RUN   TestGuestShutdownIsReaped
+time=2026-12-29T22:21:23.164-05:00 level=WARN msg="microVM exited on its own; sandbox reaped" id=sb-a2ed68b9a1
+--- PASS: TestGuestShutdownIsReaped (0.25s)
+PASS
+ok  	github.com/kokinedo/burrow/test/kvm	37.752s

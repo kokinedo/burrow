@@ -19,7 +19,7 @@ import (
 const usage = `burrow - microVM sandboxes for running untrusted code
 
 Server (Linux with KVM):
-  burrow serve [-addr 127.0.0.1:8103] [-jailer] [-no-template]
+  burrow serve [-addr 127.0.0.1:8103] [-jailer] [-restore uffd|file] [-no-template]
   burrow bench [-out docs/results.json] [-md docs/RESULTS.md]
 
 Client (any OS; set BURROW_API, default http://127.0.0.1:8103):
@@ -39,7 +39,7 @@ Client (any OS; set BURROW_API, default http://127.0.0.1:8103):
 Demo:
   burrow demo [-record demo/session.json]  scripted agent that forks to try fixes
 
-Environment: BURROW_HOME (default ~/.burrow), BURROW_API, BURROW_TOKEN
+Environment: BURROW_HOME (default ~/.burrow), BURROW_API, BURROW_TOKEN, BURROW_RESTORE
 `
 
 func main() {
@@ -47,7 +47,7 @@ func main() {
 		fmt.Fprint(os.Stderr, usage)
 		os.Exit(2)
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer stop()
 	cmd, args := os.Args[1], os.Args[2:]
 	var err error

@@ -430,6 +430,9 @@
   var h = S.host || {};
   $("foot").innerHTML = "<span>Recorded " + esc((S.recorded_at || "").slice(0, 10)) + " against real microVMs: " + esc(h.firecracker || "Firecracker") + ", guest Linux " + esc((h.guest_kernel || "").split(" ")[0]) + ".</span>" +
     "<span>The candidate patches are scripted. Every execution, output line and timing is what the sandbox actually did.</span>" +
+    (S.selection ? "<span>This is the " + esc(S.selection.rule) + ". Fork path vs control across the runs, in ms: " +
+      S.selection.runs.map(function (r) { return Math.round(r.fork_path_ms) + " vs " + Math.round(r.baseline_ms); }).join("; ") +
+      ". The host was shared with other work.</span>" : "") +
     "<span>Keys: Space play or pause, arrow keys step.</span>";
 
   // ---- Benchmarks --------------------------------------------------------
@@ -450,7 +453,7 @@
     var tiles = [
       [ms(R.exec_true_ms.p50) + " ms", "exec round trip over vsock, p50 (new process in the guest)"],
       [ms(R.session_run_ms.p50) + " ms", "statement in the live Python session, p50"],
-      [R.memory_restored_idle.pss_mib_avg.toFixed(1) + " MiB", "host memory per restored " + R.guest_mem_mib + " MiB microVM (PSS, copy-on-write)"],
+      [R.memory_restored_idle.pss_mib_avg.toFixed(1) + " MiB", "host memory per restored " + R.guest_mem_mib + " MiB microVM (PSS). " + ((R.memory_restored_idle_file_backend || {}).pss_mib_avg || 0).toFixed(1) + " MiB with the page-cache backend"],
       [String(R.max_concurrent.vms), "microVMs run at once, all up in " + ms(R.max_concurrent.start_all_ms) + " ms"]
     ];
     $("tiles").innerHTML = tiles.map(function (t) { return '<div class="tile"><div class="v">' + esc(t[0]) + '</div><div class="k">' + esc(t[1]) + "</div></div>"; }).join("");

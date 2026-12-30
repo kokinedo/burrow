@@ -1,0 +1,56 @@
+# 2026-12-30T03:19:43Z  6.18.58.1-microsoft-standard-WSL2  BURROW_RESTORE=file
+=== RUN   TestSnapshotRestore
+    fork_test.go:29: snapshot: 256.0 MiB, pause 0.8 ms, write 1861.4 ms, resume 1.0 ms
+    fork_test.go:36: restore ready in 362.3 ms, phases [{Name:stage_files Duration:71.22µs Ms:0.071} {Name:vmm_api_ready Duration:2.75637ms Ms:2.756} {Name:load_snapshot Duration:147.572674ms Ms:147.572} {Name:agent_ready Duration:210.027494ms Ms:210.027}]
+    fork_test.go:53: restored VMM: RSS 32.8 MiB, PSS 31.3 MiB, userfaultfd served 0 faults (0.0 MiB)
+--- PASS: TestSnapshotRestore (4.27s)
+=== RUN   TestForkLiveSession
+    fork_test.go:87: fork of 3: snapshot 1779.4 ms, restore 655.7 ms, total 2435.2 ms
+    fork_test.go:127: as documented, userspace PRNG state is shared by children: random.random() = 0.32383276483316237 in all three
+--- PASS: TestForkLiveSession (8.89s)
+=== RUN   TestManyConcurrentRestores
+    fork_test.go:181: 24 sandboxes restored and exercised concurrently in 1.402s
+--- PASS: TestManyConcurrentRestores (5.47s)
+=== RUN   TestJailerConfinement
+    jailer_test.go:18: set BURROW_JAILER=1 (and run as root) to test jailer confinement
+--- SKIP: TestJailerConfinement (0.00s)
+=== RUN   TestSeccompActive
+    jailer_test.go:95: VMM Seccomp:	2
+--- PASS: TestSeccompActive (0.93s)
+=== RUN   TestColdBootAndExec
+    kvm_test.go:127: cold boot ready in 1121.0 ms, phases [{Name:stage_files Duration:183.491µs Ms:0.183} {Name:vmm_api_ready Duration:3.434405ms Ms:3.434} {Name:configure_and_start Duration:96.993755ms Ms:96.993} {Name:agent_ready Duration:1.018171042s Ms:1018.171}]
+--- PASS: TestColdBootAndExec (1.44s)
+=== RUN   TestNoNetwork
+    security_test.go:42: network probe from inside the guest:
+        ('1.1.1.1', 443) blocked: Network unreachable
+        ('8.8.8.8', 53) blocked: Network unreachable
+        ('169.254.169.254', 80) blocked: Network unreachable
+        ('10.0.2.2', 8103) blocked: Network unreachable
+        dns blocked
+    security_test.go:52: as guest root:
+        1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 qdisc noqueue state UNKNOWN qlen 1000\    link/loopback 00:00:00:00:00:00 brd 00:00:00:00:00:00
+        routes: 0
+--- PASS: TestNoNetwork (6.43s)
+=== RUN   TestExecTimeoutKillsRunawayCode
+    security_test.go:65: runaway loop: status {Code:137 Signal:SIGKILL TimedOut:true Truncated:false OOMKilled:false DurationMs:508.429 VMKilled:false} after 510ms
+--- PASS: TestExecTimeoutKillsRunawayCode (1.36s)
+=== RUN   TestOutputCap
+    security_test.go:79: `yes`: 65536 bytes forwarded, status {Code:137 Signal:SIGKILL TimedOut:false Truncated:true OOMKilled:false DurationMs:20.12 VMKilled:false}, 21ms
+--- PASS: TestOutputCap (1.04s)
+=== RUN   TestForkBombIsContained
+    security_test.go:94: fork bomb: status {Code:137 Signal:SIGKILL TimedOut:true Truncated:false OOMKilled:false DurationMs:3061.446 VMKilled:false} after 3.075s; stderr tail "ource temporarily unavailable\ncan't fork: Resource temporarily unavailable\ncan't fork: Resource temporarily unavailable\n"
+    security_test.go:100: victim process count after cleanup (incl. header and ps itself): 57
+--- PASS: TestForkBombIsContained (4.81s)
+=== RUN   TestMemoryHogIsContained
+    security_test.go:114: memory hog in a 128 MiB guest: status {Code:137 Signal:SIGKILL TimedOut:false Truncated:false OOMKilled:true DurationMs:855.784 VMKilled:false}
+    security_test.go:122: host RSS of that VMM after the hog: 125.2 MiB (guest size 128 MiB)
+--- PASS: TestMemoryHogIsContained (2.57s)
+=== RUN   TestWedgedGuestIsDestroyed
+time=2026-12-29T22:20:32.698-05:00 level=WARN msg="agent unresponsive past deadline; destroying microVM" id=sb-e897673c9b
+    security_test.go:151: wedged guest: status {Code:-1 Signal: TimedOut:true Truncated:false OOMKilled:false DurationMs:2163.048 VMKilled:true} after 2.163s (output "freezing\n")
+--- PASS: TestWedgedGuestIsDestroyed (2.95s)
+=== RUN   TestGuestShutdownIsReaped
+time=2026-12-29T22:20:33.788-05:00 level=WARN msg="microVM exited on its own; sandbox reaped" id=sb-e9a4a1c79f
+--- PASS: TestGuestShutdownIsReaped (0.94s)
+PASS
+ok  	github.com/kokinedo/burrow/test/kvm	41.205s

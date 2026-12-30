@@ -6,6 +6,7 @@ set -euo pipefail
 
 BURROW_HOME="${BURROW_HOME:-$HOME/.burrow}"
 FC_VERSION="${FC_VERSION:-v1.19.0}"
+FC_SHA256="${FC_SHA256:-400ed33374acad0ab938d0462bfcc4b86a972ea0ae36c8caaab2cf9dc9df5d4a}" # v1.19.0 x86_64 release tarball
 ARCH="$(uname -m)"
 [ "$ARCH" = "x86_64" ] || { echo "only x86_64 is supported by this script" >&2; exit 1; }
 
@@ -20,6 +21,7 @@ if [ ! -x "$BURROW_HOME/bin/firecracker" ]; then
   echo "fetching firecracker $FC_VERSION"
   tgz="firecracker-$FC_VERSION-$ARCH.tgz"
   curl -fsSL -o "$tgz" "https://github.com/firecracker-microvm/firecracker/releases/download/$FC_VERSION/$tgz"
+  echo "$FC_SHA256  $tgz" | sha256sum -c --quiet
   tar xzf "$tgz"
   rel="release-$FC_VERSION-$ARCH"
   (cd "$rel" && sha256sum -c SHA256SUMS --ignore-missing --quiet)

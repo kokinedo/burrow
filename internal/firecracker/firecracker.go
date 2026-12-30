@@ -85,7 +85,12 @@ func New(cfg Config) (*Hypervisor, error) {
 	}
 	switch cfg.Restore {
 	case "":
-		cfg.Restore = RestoreUffd
+		// Prefer uffd, but KVM faults are kernel-mode faults and Linux
+		// only lets privileged processes handle those with userfaultfd.
+		cfg.Restore = RestoreFile
+		if uffdUsable() {
+			cfg.Restore = RestoreUffd
+		}
 	case RestoreUffd, RestoreFile:
 	default:
 		return nil, fmt.Errorf("unknown restore backend %q (want %q or %q)", cfg.Restore, RestoreUffd, RestoreFile)
@@ -105,6 +110,23 @@ func New(cfg Config) (*Hypervisor, error) {
 	}
 	f.Close()
 	return &Hypervisor{cfg: cfg}, nil
+}
+
+// RestoreBackend reports which restore backend is in use.
+func (h *Hypervisor) RestoreBackend() string { return h.cfg.Restore }
+
+// uffdUsable reports whether a VMM started by this process may create a
+// userfaultfd that handles kernel-mode faults.
+func uffdUsable() bool {
+	if os.Geteuid() == 0 {
+		return true
+	}
+	if f, err := os.OpenFile("/dev/userfaultfd", os.O_RDWR, 0); err == nil {
+		f.Close()
+		return true
+	}
+	b, _ := os.ReadFile("/proc/sys/vm/unprivileged_userfaultfd")
+	return strings.TrimSpace(string(b)) == "1"
 }
 
 // Sweep removes what a previous, crashed control plane left behind: VMM

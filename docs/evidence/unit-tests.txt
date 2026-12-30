@@ -1,0 +1,85 @@
+# 2026-12-30T03:21:44Z  go test -race -count=1 ./...
+=== RUN   TestMarkerScannerAnyChunking
+--- PASS: TestMarkerScannerAnyChunking (0.01s)
+=== RUN   TestMarkerScannerStreamsWithoutDelay
+--- PASS: TestMarkerScannerStreamsWithoutDelay (0.00s)
+=== RUN   TestMarkerScannerKeepsBytesAfterMarker
+--- PASS: TestMarkerScannerKeepsBytesAfterMarker (0.00s)
+=== RUN   TestBudget
+--- PASS: TestBudget (0.00s)
+=== RUN   TestExecStreamsAndReportsStatus
+--- PASS: TestExecStreamsAndReportsStatus (0.00s)
+=== RUN   TestExecStdinAndEnv
+--- PASS: TestExecStdinAndEnv (0.00s)
+=== RUN   TestExecMissingBinaryIs127
+--- PASS: TestExecMissingBinaryIs127 (0.00s)
+=== RUN   TestExecTimeoutKillsProcessGroup
+--- PASS: TestExecTimeoutKillsProcessGroup (0.20s)
+=== RUN   TestExecOutputCap
+--- PASS: TestExecOutputCap (0.00s)
+=== RUN   TestHangupCancelsExec
+--- SKIP: TestHangupCancelsExec (0.20s)
+=== RUN   TestBadRequests
+--- PASS: TestBadRequests (0.00s)
+=== RUN   TestFilesRoundTrip
+--- PASS: TestFilesRoundTrip (0.02s)
+=== RUN   TestSessionKeepsStateAndSeparatesRuns
+--- PASS: TestSessionKeepsStateAndSeparatesRuns (0.02s)
+=== RUN   TestSessionTimeoutInterruptsButKeepsState
+--- PASS: TestSessionTimeoutInterruptsButKeepsState (2.52s)
+PASS
+ok  	github.com/kokinedo/burrow/internal/agent	4.002s
+=== RUN   TestEndToEnd
+--- PASS: TestEndToEnd (0.02s)
+=== RUN   TestClientDisconnectCancelsExec
+--- PASS: TestClientDisconnectCancelsExec (0.10s)
+=== RUN   TestAuthAndValidation
+--- PASS: TestAuthAndValidation (0.00s)
+PASS
+ok  	github.com/kokinedo/burrow/internal/api	1.148s
+=== RUN   TestCreateExecDestroy
+--- PASS: TestCreateExecDestroy (0.00s)
+=== RUN   TestAdmissionControl
+--- PASS: TestAdmissionControl (0.00s)
+=== RUN   TestMemoryBudget
+--- PASS: TestMemoryBudget (0.00s)
+=== RUN   TestRejectsOutOfRangeShape
+--- PASS: TestRejectsOutOfRangeShape (0.00s)
+=== RUN   TestAdmissionIsRaceFree
+--- PASS: TestAdmissionIsRaceFree (0.02s)
+=== RUN   TestExecTimeoutEnforcedByAgentKeepsSandbox
+--- PASS: TestExecTimeoutEnforcedByAgentKeepsSandbox (0.05s)
+=== RUN   TestUnresponsiveGuestIsKilled
+--- PASS: TestUnresponsiveGuestIsKilled (0.20s)
+=== RUN   TestTimeoutIsClamped
+--- PASS: TestTimeoutIsClamped (0.08s)
+=== RUN   TestOutputCapEnforcedByHost
+--- PASS: TestOutputCapEnforcedByHost (0.00s)
+=== RUN   TestCancelExec
+--- PASS: TestCancelExec (0.03s)
+=== RUN   TestSnapshotRestore
+--- PASS: TestSnapshotRestore (0.00s)
+=== RUN   TestForkChildrenDivergeAndSnapshotIsEphemeral
+--- PASS: TestForkChildrenDivergeAndSnapshotIsEphemeral (0.00s)
+=== RUN   TestForkIsAllOrNothing
+--- PASS: TestForkIsAllOrNothing (0.00s)
+=== RUN   TestForkRespectsCapacity
+--- PASS: TestForkRespectsCapacity (0.00s)
+=== RUN   TestSnapshotWaitsForRunningExec
+--- PASS: TestSnapshotWaitsForRunningExec (0.12s)
+=== RUN   TestTemplateMakesCreateRestore
+--- PASS: TestTemplateMakesCreateRestore (0.00s)
+=== RUN   TestLifetimeExpiry
+--- PASS: TestLifetimeExpiry (0.06s)
+=== RUN   TestCrashedMachineIsReaped
+--- PASS: TestCrashedMachineIsReaped (0.01s)
+=== RUN   TestFailedStartReleasesEverything
+--- PASS: TestFailedStartReleasesEverything (0.50s)
+=== RUN   TestCloseDuringStartLeavesNothing
+--- PASS: TestCloseDuringStartLeavesNothing (0.08s)
+=== RUN   TestChurnLeavesNothingBehind
+--- PASS: TestChurnLeavesNothingBehind (0.01s)
+=== RUN   TestStaleSnapshotFilesAreRemovedOnStart
+--- PASS: TestStaleSnapshotFilesAreRemovedOnStart (0.00s)
+PASS
+ok  	github.com/kokinedo/burrow/internal/sandbox	2.223s

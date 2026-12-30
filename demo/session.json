@@ -1,5 +1,5 @@
 {
- "recorded_at": "2026-12-30T02:58:57Z",
+ "recorded_at": "2026-12-30T03:24:21Z",
  "provider": "scripted (deterministic, no LLM)",
  "host": {
   "cpu": "AMD Ryzen 9 7900X 12-Core Processor",
@@ -14,125 +14,125 @@
  "task": {
   "title": "p95 latency per endpoint",
   "prompt": "An access log has been parsed into the Python session as `rows`, a list of (endpoint, latency) string pairs. Write p95_by_endpoint(rows) returning {endpoint: p95 latency in ms} using the nearest-rank method. The log is raw: some latency fields are not numbers.",
-  "setup": "import random, re, time\nfrom datetime import datetime, timedelta\n_t0 = time.time()\n_rng = random.Random(20240607)\nENDPOINTS = [\"/checkout\", \"/search\", \"/login\", \"/api/items\", \"/api/cart\"]\n_LINE = re.compile(r\"^(\\S+) (GET|POST) (\\S+) (\\d{3}) rt=(\\S*)$\")\n_start = datetime(2024, 6, 7)\n\ndef _raw_lines(n):\n    # Stands in for reading a large access log off disk.\n    for i in range(n):\n        r = _rng.random()\n        if r \u003c 0.004:\n            rt = \"\"                   # field dropped by the proxy\n        elif r \u003c 0.007:\n            rt = \"timeout\"            # upstream never answered\n        else:\n            rt = \"%.1f\" % _rng.lognormvariate(4.0 + 0.2 * (i % 5), 0.6)\n        ts = (_start + timedelta(milliseconds=37 * i)).strftime(\"%Y-%m-%dT%H:%M:%S.%f\")\n        yield f\"{ts} GET {ENDPOINTS[i % 5]} 200 rt={rt}\"\n\nrows, by_endpoint, first_seen = [], {}, {}\nfor line in _raw_lines(150_000):\n    ts, method, endpoint, status, rt = _LINE.match(line).groups()\n    when = datetime.strptime(ts, \"%Y-%m-%dT%H:%M:%S.%f\")\n    first_seen.setdefault(endpoint, when)\n    rows.append((endpoint, rt))\n    by_endpoint.setdefault(endpoint, []).append(rt)\nprint(f\"parsed {len(rows):,} access log lines for {len(by_endpoint)} endpoints in {time.time() - _t0:.2f}s\")\n",
+  "setup": "import random, re, time\nfrom datetime import datetime, timedelta\n_t0 = time.time()\n_rng = random.Random(20240607)\nENDPOINTS = [\"/checkout\", \"/search\", \"/login\", \"/api/items\", \"/api/cart\"]\n_LINE = re.compile(r\"^(\\S+) (GET|POST) (\\S+) (\\d{3}) rt=(\\S*)$\")\n_start = datetime(2024, 6, 7)\n\ndef _raw_lines(n):\n    # Stands in for reading a large access log off disk.\n    for i in range(n):\n        r = _rng.random()\n        if r < 0.004:\n            rt = \"\"                   # field dropped by the proxy\n        elif r < 0.007:\n            rt = \"timeout\"            # upstream never answered\n        else:\n            rt = \"%.1f\" % _rng.lognormvariate(4.0 + 0.2 * (i % 5), 0.6)\n        ts = (_start + timedelta(milliseconds=37 * i)).strftime(\"%Y-%m-%dT%H:%M:%S.%f\")\n        yield f\"{ts} GET {ENDPOINTS[i % 5]} 200 rt={rt}\"\n\nrows, by_endpoint, first_seen = [], {}, {}\nfor line in _raw_lines(150_000):\n    ts, method, endpoint, status, rt = _LINE.match(line).groups()\n    when = datetime.strptime(ts, \"%Y-%m-%dT%H:%M:%S.%f\")\n    first_seen.setdefault(endpoint, when)\n    rows.append((endpoint, rt))\n    by_endpoint.setdefault(endpoint, []).append(rt)\nprint(f\"parsed {len(rows):,} access log lines for {len(by_endpoint)} endpoints in {time.time() - _t0:.2f}s\")\n",
   "tests": "import math\n\ndef _nearest_rank_p95(values):\n    values = sorted(values)\n    return values[math.ceil(0.95 * len(values)) - 1]\n\ndef check(fn):\n    # A fixture small enough to verify by hand: 1.0 .. 100.0 plus junk.\n    fixture = [(\"/a\", str(float(i))) for i in range(1, 101)]\n    fixture += [(\"/a\", \"\")] * 3 + [(\"/a\", \"timeout\")] * 17\n    got = fn(fixture)\n    assert got == {\"/a\": 95.0}, f\"fixture: expected {{'/a': 95.0}}, got {got}\"\n    # The real log that is already in memory.\n    got = fn(rows)\n    assert sorted(got) == sorted(ENDPOINTS), f\"endpoints: {sorted(got)}\"\n    for ep in ENDPOINTS:\n        want = _nearest_rank_p95(float(l) for l in by_endpoint[ep] if l not in (\"\", \"timeout\"))\n        assert got[ep] == want, f\"{ep}: expected p95 {want}, got {got[ep]}\"\n    print(\"PASS  \" + \"  \".join(f\"{ep}={got[ep]:.1f}ms\" for ep in ENDPOINTS))\nprint(\"tests defined: check(fn)\")\n",
   "entry": "p95_by_endpoint"
  },
  "events": [
   {
-   "t": 0.002,
+   "t": 0.001,
    "type": "task",
    "text": "An access log has been parsed into the Python session as `rows`, a list of (endpoint, latency) string pairs. Write p95_by_endpoint(rows) returning {endpoint: p95 latency in ms} using the nearest-rank method. The log is raw: some latency fields are not numbers.",
    "label": "p95 latency per endpoint"
   },
   {
-   "t": 48.127,
+   "t": 26.102,
    "type": "sandbox",
-   "sb": "sb-68ed4e9396",
+   "sb": "sb-7029cdfaf5",
    "sandbox": {
-    "id": "sb-68ed4e9396",
+    "id": "sb-7029cdfaf5",
     "state": "ready",
-    "snapshot": "snap-c054d76389",
+    "snapshot": "snap-7ff93316ee",
     "cold_boot": false,
     "vcpus": 1,
     "mem_mib": 256,
-    "created": "2026-12-29T21:58:48.032098963-05:00",
-    "expires": "2026-12-29T22:28:48.032098963-05:00",
-    "ready_ms": 47.286,
+    "created": "2026-12-29T22:24:17.804714822-05:00",
+    "expires": "2026-12-29T22:54:17.804714822-05:00",
+    "ready_ms": 25.46,
     "phases": [
      {
       "name": "stage_files",
-      "ms": 0.029
+      "ms": 0.071
      },
      {
       "name": "vmm_api_ready",
-      "ms": 1.601
+      "ms": 1.427
      },
      {
       "name": "load_snapshot",
-      "ms": 2.903
+      "ms": 9.755
      },
      {
       "name": "agent_ready",
-      "ms": 42.289
+      "ms": 13.757
      }
     ],
     "session": true
    }
   },
   {
-   "t": 48.143,
+   "t": 26.122,
    "type": "code",
-   "sb": "sb-68ed4e9396",
+   "sb": "sb-7029cdfaf5",
    "label": "setup: parse the access log",
-   "code": "import random, re, time\nfrom datetime import datetime, timedelta\n_t0 = time.time()\n_rng = random.Random(20240607)\nENDPOINTS = [\"/checkout\", \"/search\", \"/login\", \"/api/items\", \"/api/cart\"]\n_LINE = re.compile(r\"^(\\S+) (GET|POST) (\\S+) (\\d{3}) rt=(\\S*)$\")\n_start = datetime(2024, 6, 7)\n\ndef _raw_lines(n):\n    # Stands in for reading a large access log off disk.\n    for i in range(n):\n        r = _rng.random()\n        if r \u003c 0.004:\n            rt = \"\"                   # field dropped by the proxy\n        elif r \u003c 0.007:\n            rt = \"timeout\"            # upstream never answered\n        else:\n            rt = \"%.1f\" % _rng.lognormvariate(4.0 + 0.2 * (i % 5), 0.6)\n        ts = (_start + timedelta(milliseconds=37 * i)).strftime(\"%Y-%m-%dT%H:%M:%S.%f\")\n        yield f\"{ts} GET {ENDPOINTS[i % 5]} 200 rt={rt}\"\n\nrows, by_endpoint, first_seen = [], {}, {}\nfor line in _raw_lines(150_000):\n    ts, method, endpoint, status, rt = _LINE.match(line).groups()\n    when = datetime.strptime(ts, \"%Y-%m-%dT%H:%M:%S.%f\")\n    first_seen.setdefault(endpoint, when)\n    rows.append((endpoint, rt))\n    by_endpoint.setdefault(endpoint, []).append(rt)\nprint(f\"parsed {len(rows):,} access log lines for {len(by_endpoint)} endpoints in {time.time() - _t0:.2f}s\")\n"
+   "code": "import random, re, time\nfrom datetime import datetime, timedelta\n_t0 = time.time()\n_rng = random.Random(20240607)\nENDPOINTS = [\"/checkout\", \"/search\", \"/login\", \"/api/items\", \"/api/cart\"]\n_LINE = re.compile(r\"^(\\S+) (GET|POST) (\\S+) (\\d{3}) rt=(\\S*)$\")\n_start = datetime(2024, 6, 7)\n\ndef _raw_lines(n):\n    # Stands in for reading a large access log off disk.\n    for i in range(n):\n        r = _rng.random()\n        if r < 0.004:\n            rt = \"\"                   # field dropped by the proxy\n        elif r < 0.007:\n            rt = \"timeout\"            # upstream never answered\n        else:\n            rt = \"%.1f\" % _rng.lognormvariate(4.0 + 0.2 * (i % 5), 0.6)\n        ts = (_start + timedelta(milliseconds=37 * i)).strftime(\"%Y-%m-%dT%H:%M:%S.%f\")\n        yield f\"{ts} GET {ENDPOINTS[i % 5]} 200 rt={rt}\"\n\nrows, by_endpoint, first_seen = [], {}, {}\nfor line in _raw_lines(150_000):\n    ts, method, endpoint, status, rt = _LINE.match(line).groups()\n    when = datetime.strptime(ts, \"%Y-%m-%dT%H:%M:%S.%f\")\n    first_seen.setdefault(endpoint, when)\n    rows.append((endpoint, rt))\n    by_endpoint.setdefault(endpoint, []).append(rt)\nprint(f\"parsed {len(rows):,} access log lines for {len(by_endpoint)} endpoints in {time.time() - _t0:.2f}s\")\n"
   },
   {
-   "t": 48.148,
+   "t": 26.125,
    "type": "run_start",
-   "sb": "sb-68ed4e9396",
+   "sb": "sb-7029cdfaf5",
    "label": "setup"
   },
   {
-   "t": 2418.458,
+   "t": 1334.622,
    "type": "output",
-   "sb": "sb-68ed4e9396",
-   "text": "parsed 150,000 access log lines for 5 endpoints in 2.34s",
+   "sb": "sb-7029cdfaf5",
+   "text": "parsed 150,000 access log lines for 5 endpoints in 1.29s",
    "stream": "stdout"
   },
   {
-   "t": 2419.671,
+   "t": 1334.65,
    "type": "output",
-   "sb": "sb-68ed4e9396",
+   "sb": "sb-7029cdfaf5",
    "text": "\n",
    "stream": "stdout"
   },
   {
-   "t": 2422.865,
+   "t": 1334.802,
    "type": "run_end",
-   "sb": "sb-68ed4e9396",
+   "sb": "sb-7029cdfaf5",
    "label": "setup",
    "exit": {
     "code": 0,
-    "duration_ms": 2371.431
+    "duration_ms": 1307.125
    },
-   "ms": 2374.715
+   "ms": 1308.675
   },
   {
-   "t": 2422.906,
+   "t": 1334.816,
    "type": "run_start",
-   "sb": "sb-68ed4e9396",
+   "sb": "sb-7029cdfaf5",
    "label": "tests"
   },
   {
-   "t": 2429.414,
+   "t": 1336.493,
    "type": "output",
-   "sb": "sb-68ed4e9396",
+   "sb": "sb-7029cdfaf5",
    "text": "tests defined: check(fn)",
    "stream": "stdout"
   },
   {
-   "t": 2429.502,
+   "t": 1336.526,
    "type": "output",
-   "sb": "sb-68ed4e9396",
+   "sb": "sb-7029cdfaf5",
    "text": "\n",
    "stream": "stdout"
   },
   {
-   "t": 2429.761,
+   "t": 1336.635,
    "type": "run_end",
-   "sb": "sb-68ed4e9396",
+   "sb": "sb-7029cdfaf5",
    "label": "tests",
    "exit": {
     "code": 0,
-    "duration_ms": 2.812
+    "duration_ms": 0.914
    },
-   "ms": 6.852
+   "ms": 1.818
   },
   {
-   "t": 2429.786,
+   "t": 1336.647,
    "type": "candidate",
-   "sb": "sb-68ed4e9396",
+   "sb": "sb-7029cdfaf5",
    "candidate": {
     "name": "first attempt",
     "rationale": "Group latencies by endpoint, sort, take the value 95% of the way in.",
@@ -140,184 +140,184 @@
    }
   },
   {
-   "t": 2429.804,
+   "t": 1336.652,
    "type": "run_start",
-   "sb": "sb-68ed4e9396",
+   "sb": "sb-7029cdfaf5",
    "label": "first attempt"
   },
   {
-   "t": 2446.904,
+   "t": 1337.579,
    "type": "output",
-   "sb": "sb-68ed4e9396",
+   "sb": "sb-7029cdfaf5",
    "text": "Traceback (most recent call last):\n",
    "stream": "stderr"
   },
   {
-   "t": 2451.305,
+   "t": 1337.593,
    "type": "output",
-   "sb": "sb-68ed4e9396",
-   "text": "  File \"\u003ccell\u003e\", line 7, in \u003cmodule\u003e\n",
+   "sb": "sb-7029cdfaf5",
+   "text": "  File \"<cell>\", line 7, in <module>\n",
    "stream": "stderr"
   },
   {
-   "t": 2454.925,
+   "t": 1337.677,
    "type": "output",
-   "sb": "sb-68ed4e9396",
-   "text": "  File \"\u003ccell\u003e\", line 11, in check\n",
+   "sb": "sb-7029cdfaf5",
+   "text": "  File \"<cell>\", line 11, in check\n",
    "stream": "stderr"
   },
   {
-   "t": 2454.979,
+   "t": 1337.689,
    "type": "output",
-   "sb": "sb-68ed4e9396",
-   "text": "  File \"\u003ccell\u003e\", line 4, in p95_by_endpoint\n",
+   "sb": "sb-7029cdfaf5",
+   "text": "  File \"<cell>\", line 4, in p95_by_endpoint\n",
    "stream": "stderr"
   },
   {
-   "t": 2455.148,
+   "t": 1337.755,
    "type": "output",
-   "sb": "sb-68ed4e9396",
+   "sb": "sb-7029cdfaf5",
    "text": "ValueError: could not convert string to float: ''\n",
    "stream": "stderr"
   },
   {
-   "t": 2458.207,
+   "t": 1338.025,
    "type": "run_end",
-   "sb": "sb-68ed4e9396",
+   "sb": "sb-7029cdfaf5",
    "label": "first attempt",
    "exit": {
     "code": 1,
-    "duration_ms": 24.824
+    "duration_ms": 0.687
    },
-   "ms": 28.401
+   "ms": 1.372
   },
   {
-   "t": 2458.266,
+   "t": 1338.036,
    "type": "note",
    "text": "The attempt failed. 3 candidate fixes proposed. Forking the sandbox so each one starts from the loaded state."
   },
   {
-   "t": 3664.681,
+   "t": 1680.994,
    "type": "fork",
-   "sb": "sb-68ed4e9396",
+   "sb": "sb-7029cdfaf5",
    "fork": {
-    "parent": "sb-68ed4e9396",
+    "parent": "sb-7029cdfaf5",
     "snapshot": {
-     "id": "snap-3c9a13b0dc",
-     "source": "sb-68ed4e9396",
+     "id": "snap-c997fc8af8",
+     "source": "sb-7029cdfaf5",
      "vcpus": 1,
      "mem_mib": 256,
      "bytes": 268450176,
-     "created": "2026-12-29T21:58:51.234384754-05:00",
+     "created": "2026-12-29T22:24:19.45848954-05:00",
      "session": true,
-     "pause_ms": 0.623,
-     "write_ms": 753.972,
-     "resume_ms": 0.738
+     "pause_ms": 0.186,
+     "write_ms": 315.458,
+     "resume_ms": 0.296
     },
     "children": [
      {
-      "id": "sb-5a0fcfc6b7",
+      "id": "sb-b578dc79f3",
       "state": "ready",
-      "parent": "sb-68ed4e9396",
-      "snapshot": "snap-3c9a13b0dc",
+      "parent": "sb-7029cdfaf5",
+      "snapshot": "snap-c997fc8af8",
       "cold_boot": false,
       "vcpus": 1,
       "mem_mib": 256,
-      "created": "2026-12-29T21:58:51.234724659-05:00",
-      "expires": "2026-12-29T22:28:51.234724659-05:00",
-      "ready_ms": 227.139,
+      "created": "2026-12-29T22:24:19.458534457-05:00",
+      "expires": "2026-12-29T22:54:19.458534457-05:00",
+      "ready_ms": 26.312,
       "phases": [
        {
         "name": "stage_files",
-        "ms": 0.058
+        "ms": 0.087
        },
        {
         "name": "vmm_api_ready",
-        "ms": 17.341
+        "ms": 2.099
        },
        {
         "name": "load_snapshot",
-        "ms": 102.904
+        "ms": 3.386
        },
        {
         "name": "agent_ready",
-        "ms": 104.717
+        "ms": 20.314
        }
       ],
       "session": true
      },
      {
-      "id": "sb-c427dde847",
+      "id": "sb-dc4455a59e",
       "state": "ready",
-      "parent": "sb-68ed4e9396",
-      "snapshot": "snap-3c9a13b0dc",
+      "parent": "sb-7029cdfaf5",
+      "snapshot": "snap-c997fc8af8",
       "cold_boot": false,
       "vcpus": 1,
       "mem_mib": 256,
-      "created": "2026-12-29T21:58:51.234450827-05:00",
-      "expires": "2026-12-29T22:28:51.234450827-05:00",
-      "ready_ms": 215.439,
+      "created": "2026-12-29T22:24:19.458673931-05:00",
+      "expires": "2026-12-29T22:54:19.458673931-05:00",
+      "ready_ms": 26.388,
       "phases": [
        {
         "name": "stage_files",
-        "ms": 0.157
+        "ms": 0.066
        },
        {
         "name": "vmm_api_ready",
-        "ms": 2.216
+        "ms": 1.453
        },
        {
         "name": "load_snapshot",
-        "ms": 101.861
+        "ms": 2.574
        },
        {
         "name": "agent_ready",
-        "ms": 93.497
+        "ms": 21.513
        }
       ],
       "session": true
      },
      {
-      "id": "sb-2d3a2ff233",
+      "id": "sb-dd4f561504",
       "state": "ready",
-      "parent": "sb-68ed4e9396",
-      "snapshot": "snap-3c9a13b0dc",
+      "parent": "sb-7029cdfaf5",
+      "snapshot": "snap-c997fc8af8",
       "cold_boot": false,
       "vcpus": 1,
       "mem_mib": 256,
-      "created": "2026-12-29T21:58:51.234442794-05:00",
-      "expires": "2026-12-29T22:28:51.234442794-05:00",
-      "ready_ms": 449.812,
+      "created": "2026-12-29T22:24:19.4585307-05:00",
+      "expires": "2026-12-29T22:54:19.4585307-05:00",
+      "ready_ms": 26.207,
       "phases": [
        {
         "name": "stage_files",
-        "ms": 0.06
+        "ms": 0.065
        },
        {
         "name": "vmm_api_ready",
-        "ms": 17.792
+        "ms": 1.738
        },
        {
         "name": "load_snapshot",
-        "ms": 325.058
+        "ms": 3.088
        },
        {
         "name": "agent_ready",
-        "ms": 105.499
+        "ms": 20.65
        }
       ],
       "session": true
      }
     ],
-    "snapshot_ms": 755.348,
-    "restore_ms": 449.936,
-    "total_ms": 1205.286
+    "snapshot_ms": 315.947,
+    "restore_ms": 26.575,
+    "total_ms": 342.535
    }
   },
   {
-   "t": 3664.743,
+   "t": 1681.011,
    "type": "candidate",
-   "sb": "sb-5a0fcfc6b7",
+   "sb": "sb-b578dc79f3",
    "candidate": {
     "name": "A: skip blank fields",
     "rationale": "The traceback shows float('') failing. Skip empty strings.",
@@ -325,9 +325,9 @@
    }
   },
   {
-   "t": 3664.784,
+   "t": 1681.014,
    "type": "candidate",
-   "sb": "sb-c427dde847",
+   "sb": "sb-dc4455a59e",
    "candidate": {
     "name": "B: coerce bad values to 0",
     "rationale": "Be tolerant: anything that does not parse counts as 0.0 ms.",
@@ -335,9 +335,9 @@
    }
   },
   {
-   "t": 3664.793,
+   "t": 1681.016,
    "type": "candidate",
-   "sb": "sb-2d3a2ff233",
+   "sb": "sb-dd4f561504",
    "candidate": {
     "name": "C: drop unparseable rows, nearest-rank index",
     "rationale": "A row without a latency is not a sample. Drop it, and use ceil(0.95 n) - 1, which is what nearest-rank means.",
@@ -345,166 +345,208 @@
    }
   },
   {
-   "t": 3664.863,
+   "t": 1681.03,
    "type": "run_start",
-   "sb": "sb-2d3a2ff233",
+   "sb": "sb-dd4f561504",
    "label": "C: drop unparseable rows, nearest-rank index"
   },
   {
-   "t": 3664.869,
+   "t": 1681.048,
    "type": "run_start",
-   "sb": "sb-5a0fcfc6b7",
+   "sb": "sb-b578dc79f3",
    "label": "A: skip blank fields"
   },
   {
-   "t": 3664.961,
+   "t": 1681.137,
    "type": "run_start",
-   "sb": "sb-c427dde847",
+   "sb": "sb-dc4455a59e",
    "label": "B: coerce bad values to 0"
   },
   {
-   "t": 3755.431,
+   "t": 1693.97,
    "type": "output",
-   "sb": "sb-5a0fcfc6b7",
+   "sb": "sb-b578dc79f3",
    "text": "Traceback (most recent call last):\n",
    "stream": "stderr"
   },
   {
-   "t": 3756.253,
+   "t": 1693.997,
    "type": "output",
-   "sb": "sb-5a0fcfc6b7",
-   "text": "  File \"\u003ccell\u003e\", line 9, in \u003cmodule\u003e\n",
+   "sb": "sb-b578dc79f3",
+   "text": "  File \"<cell>\", line 9, in <module>\n",
    "stream": "stderr"
   },
   {
-   "t": 3756.401,
+   "t": 1694.003,
    "type": "output",
-   "sb": "sb-5a0fcfc6b7",
-   "text": "  File \"\u003ccell\u003e\", line 11, in check\n",
+   "sb": "sb-b578dc79f3",
+   "text": "  File \"<cell>\", line 11, in check\n",
    "stream": "stderr"
   },
   {
-   "t": 3756.435,
+   "t": 1694.091,
    "type": "output",
-   "sb": "sb-5a0fcfc6b7",
-   "text": "  File \"\u003ccell\u003e\", line 6, in p95_by_endpoint\n",
+   "sb": "sb-b578dc79f3",
+   "text": "  File \"<cell>\", line 6, in p95_by_endpoint\n",
    "stream": "stderr"
   },
   {
-   "t": 3757.07,
+   "t": 1694.109,
    "type": "output",
-   "sb": "sb-5a0fcfc6b7",
+   "sb": "sb-b578dc79f3",
    "text": "ValueError: could not convert string to float: 'timeout'\n",
    "stream": "stderr"
   },
   {
-   "t": 3772.329,
+   "t": 1694.753,
    "type": "run_end",
-   "sb": "sb-5a0fcfc6b7",
+   "sb": "sb-b578dc79f3",
    "label": "A: skip blank fields",
    "exit": {
     "code": 1,
-    "duration_ms": 103.979
+    "duration_ms": 11.89
    },
-   "ms": 107.432
+   "ms": 13.694
   },
   {
-   "t": 6111.409,
+   "t": 1809.709,
    "type": "output",
-   "sb": "sb-c427dde847",
+   "sb": "sb-dc4455a59e",
    "text": "Traceback (most recent call last):\n",
    "stream": "stderr"
   },
   {
-   "t": 6111.839,
+   "t": 1809.752,
    "type": "output",
-   "sb": "sb-c427dde847",
-   "text": "  File \"\u003ccell\u003e\", line 11, in \u003cmodule\u003e\n",
+   "sb": "sb-dc4455a59e",
+   "text": "  File \"<cell>\", line 11, in <module>\n",
    "stream": "stderr"
   },
   {
-   "t": 6111.857,
+   "t": 1809.822,
    "type": "output",
-   "sb": "sb-c427dde847",
-   "text": "  File \"\u003ccell\u003e\", line 18, in check\n",
+   "sb": "sb-dc4455a59e",
+   "text": "  File \"<cell>\", line 18, in check\n",
    "stream": "stderr"
   },
   {
-   "t": 6112.186,
+   "t": 1809.9,
    "type": "output",
-   "sb": "sb-c427dde847",
+   "sb": "sb-dc4455a59e",
    "text": "AssertionError: /checkout: expected p95 145.5, got 145.2\n",
    "stream": "stderr"
   },
   {
-   "t": 6113.759,
+   "t": 1810.682,
    "type": "run_end",
-   "sb": "sb-c427dde847",
+   "sb": "sb-dc4455a59e",
    "label": "B: coerce bad values to 0",
    "exit": {
     "code": 1,
-    "duration_ms": 2439.297
+    "duration_ms": 127.965
    },
-   "ms": 2448.782
+   "ms": 129.53
   },
   {
-   "t": 6125.848,
+   "t": 1844.64,
    "type": "output",
-   "sb": "sb-2d3a2ff233",
+   "sb": "sb-dd4f561504",
    "text": "PASS  /checkout=145.5ms  /search=179.7ms  /login=220.7ms  /api/items=265.3ms  /api/cart=328.4ms",
    "stream": "stdout"
   },
   {
-   "t": 6125.866,
+   "t": 1844.664,
    "type": "output",
-   "sb": "sb-2d3a2ff233",
+   "sb": "sb-dd4f561504",
    "text": "\n",
    "stream": "stdout"
   },
   {
-   "t": 6127.325,
+   "t": 1845.058,
    "type": "run_end",
-   "sb": "sb-2d3a2ff233",
+   "sb": "sb-dd4f561504",
    "label": "C: drop unparseable rows, nearest-rank index",
    "exit": {
     "code": 0,
-    "duration_ms": 2454.606
+    "duration_ms": 162.478
    },
-   "ms": 2462.443
+   "ms": 164.02
   },
   {
-   "t": 6127.36,
+   "t": 1845.077,
    "type": "verdict",
-   "sb": "sb-2d3a2ff233",
+   "sb": "sb-dd4f561504",
    "text": "Tests pass. Keeping this branch and discarding the others.",
    "label": "C: drop unparseable rows, nearest-rank index",
    "data": {
-    "fork_path_ms": 3669.085,
+    "fork_path_ms": 507.037,
     "results": {
-     "sb-2d3a2ff233": true,
-     "sb-5a0fcfc6b7": false,
-     "sb-c427dde847": false
+     "sb-b578dc79f3": false,
+     "sb-dc4455a59e": false,
+     "sb-dd4f561504": true
     },
-    "setup_ms": 2374.715
+    "setup_ms": 1308.675
    }
   },
   {
-   "t": 8979.634,
+   "t": 3354.676,
    "type": "baseline",
    "text": "Same three candidates without fork: three fresh sandboxes, each repeating the setup first.",
-   "ms": 2852.255,
+   "ms": 1509.586,
    "data": {
-    "baseline_ms": 2852.255,
-    "fork_path_ms": 3669.085
+    "baseline_ms": 1509.586,
+    "fork_path_ms": 507.037
    }
   },
   {
-   "t": 8979.653,
+   "t": 3354.698,
    "type": "done",
    "text": "7 sandboxes destroyed.",
    "data": {
     "sandboxes": 7
    }
   }
- ]
+ ],
+ "selection": {
+  "rule": "median of 7 consecutive recordings, ordered by control time / fork path time",
+  "chosen_run": 6,
+  "runs": [
+   {
+    "run": 1,
+    "fork_path_ms": 857.1,
+    "baseline_ms": 2963.2
+   },
+   {
+    "run": 2,
+    "fork_path_ms": 510.9,
+    "baseline_ms": 1578.8
+   },
+   {
+    "run": 3,
+    "fork_path_ms": 661.9,
+    "baseline_ms": 1655.9
+   },
+   {
+    "run": 4,
+    "fork_path_ms": 531.5,
+    "baseline_ms": 1569.0
+   },
+   {
+    "run": 5,
+    "fork_path_ms": 463.4,
+    "baseline_ms": 1454.2
+   },
+   {
+    "run": 6,
+    "fork_path_ms": 507.0,
+    "baseline_ms": 1509.6
+   },
+   {
+    "run": 7,
+    "fork_path_ms": 544.7,
+    "baseline_ms": 1491.4
+   }
+  ],
+  "fork_faster_in": 7
+ }
 }

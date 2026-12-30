@@ -3,3 +3,4 @@
 *.test
 *.ext4
 /.work/
+/scripts/wsl-env.sh
