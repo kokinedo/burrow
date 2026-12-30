@@ -481,23 +481,30 @@ func (m *Machine) Resume(ctx context.Context) error {
 	return m.call(ctx, http.MethodPatch, "/vm", map[string]string{"state": "Resumed"})
 }
 
-// Snapshot writes a full snapshot inside the VM directory and then moves the
-// two files to their destination.
+// Snapshot writes a full snapshot. Without the jailer the VMM writes straight
+// to the destination. A jailed VMM can only see its chroot, so it writes there
+// and the files are then moved out (same filesystem, so the move is a rename).
 func (m *Machine) Snapshot(ctx context.Context, statePath, memPath string) error {
-	tmpState, tmpMem := filepath.Join(m.dir, "snap.state"), filepath.Join(m.dir, "snap.mem")
-	defer os.Remove(tmpState)
-	defer os.Remove(tmpMem)
+	vmState, vmMem := statePath, memPath
+	jailed := m.h.cfg.Jailer != ""
+	if jailed {
+		vmState, vmMem = "snap.state", "snap.mem"
+		defer os.Remove(filepath.Join(m.dir, vmState))
+		defer os.Remove(filepath.Join(m.dir, vmMem))
+	}
 	err := m.call(ctx, http.MethodPut, "/snapshot/create", map[string]any{
 		"snapshot_type": "Full",
-		"snapshot_path": "snap.state",
-		"mem_file_path": "snap.mem",
+		"snapshot_path": vmState,
+		"mem_file_path": vmMem,
 	})
 	if err != nil {
 		return err
 	}
-	for _, mv := range [][2]string{{tmpState, statePath}, {tmpMem, memPath}} {
-		if err := os.Rename(mv[0], mv[1]); err != nil {
-			return fmt.Errorf("move snapshot: %w", err)
+	for _, mv := range [][2]string{{vmState, statePath}, {vmMem, memPath}} {
+		if jailed {
+			if err := os.Rename(filepath.Join(m.dir, mv[0]), mv[1]); err != nil {
+				return fmt.Errorf("move snapshot out of the jail: %w", err)
+			}
 		}
 		// Restores may run as an unprivileged jail user and only read.
 		_ = os.Chmod(mv[1], 0o444)
