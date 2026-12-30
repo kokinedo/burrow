@@ -31,12 +31,14 @@
   .btn:hover { border-color: #3a3a3a; }
   .btn.primary { background: var(--accent); border-color: var(--accent); color: #071013; font-weight: 600; min-width: 76px; }
   .btn[disabled] { opacity: .4; cursor: default; }
-  .clock { margin-left: auto; font-family: var(--mono); font-size: 12px; color: var(--muted); }
+  .clock { margin-left: auto; font-family: var(--mono); font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: pre; }
 
   .steps { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin: 0 0 14px; padding: 0; list-style: none; }
-  .steps button { width: 100%; background: transparent; border: 0; border-top: 2px solid var(--border); padding: 6px 2px 0; cursor: pointer; text-align: left; color: var(--muted); font-size: 11.5px; line-height: 1.3; min-height: 34px; }
-  .steps button.done { border-top-color: var(--accent); color: var(--text); }
-  .steps button.current { border-top-color: var(--accent); color: var(--accent); }
+  .steps button { position: relative; width: 100%; background: transparent; border: 0; padding: 8px 2px 0; cursor: pointer; text-align: left; color: var(--muted); font-size: 11.5px; line-height: 1.3; min-height: 34px; overflow: hidden; }
+  .steps .seg { position: absolute; left: 0; right: 0; top: 0; height: 2px; background: var(--border); overflow: hidden; }
+  .steps .seg i { position: absolute; inset: 0; background: var(--accent); transform: scaleX(0); transform-origin: left; transition: transform .22s linear; }
+  .steps button.done { color: var(--text); }
+  .steps button.current { color: var(--accent); }
   .steps .n { display: none; }
 
   .grid { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 14px; align-items: start; }
@@ -44,13 +46,14 @@
   .panel > h2 { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); padding: 9px 12px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; gap: 8px; }
   .panel > h2 small { text-transform: none; letter-spacing: 0; font-weight: 400; font-size: 11px; }
 
-  .term { font-family: var(--mono); font-size: 12px; line-height: 1.55; padding: 10px 12px; height: 470px; overflow: auto; scrollbar-color: #333 transparent; }
+  .term { font-family: var(--mono); font-size: 12px; line-height: 1.55; padding: 10px 12px; height: 470px; overflow: auto; overscroll-behavior: contain; overflow-anchor: none; scrollbar-color: #333 transparent; }
   .term .row { margin: 0 0 8px; }
   .term .ts { color: #5c5c5c; margin-right: 8px; user-select: none; }
   .term .who { color: var(--accent); }
   .term .task { font-family: var(--sans); font-size: 13px; color: var(--text); border-left: 2px solid var(--accent); padding: 2px 0 2px 10px; }
   pre { margin: 6px 0 0; font-family: var(--mono); font-size: 11.5px; line-height: 1.5; white-space: pre; overflow: auto; background: #0b0b0b; border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; max-height: 230px; tab-size: 4; }
   pre.out { white-space: pre-wrap; word-break: break-word; }
+  pre .ln { display: block; min-height: 1.5em; }
   .err { color: var(--bad); }
   .ok { color: var(--good); }
   details > summary { cursor: pointer; color: var(--muted); list-style: none; }
@@ -62,32 +65,47 @@
 
   .tree { padding: 14px 12px 12px; }
   .node { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; background: #0b0b0b; }
-  .parent { max-width: 340px; margin: 0 auto; position: relative; text-align: center; }
+  .parent { max-width: 340px; margin: 0 auto; position: relative; text-align: center; opacity: 0; transform: translateY(6px); transition: opacity .3s ease-out, transform .3s ease-out; }
+  .tree.live .parent { opacity: 1; transform: none; }
   .parent b, .kid b { font-weight: 600; font-size: 13px; }
   .parent .sub, .kid .sub { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+  #parentRun { opacity: 0; transition: opacity .3s ease-out; }
+  .tree.forked #parentRun { opacity: 1; }
   .forkline { text-align: center; font-family: var(--mono); font-size: 11px; color: var(--accent); height: 34px; display: flex; align-items: center; justify-content: center; position: relative; }
-  .forkline::before { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; border-left: 1px solid var(--border); }
-  .forkline span { background: var(--panel); padding: 0 8px; position: relative; }
+  .forkline::before { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; border-left: 1px solid var(--border); transform: scaleY(0); transform-origin: top; transition: transform .18s ease-in; }
+  .tree.forked .forkline::before { transform: scaleY(1); transition: transform .28s ease-out; }
+  .forkline span { background: var(--panel); padding: 0 8px; position: relative; opacity: 0; transition: opacity .2s ease-out; }
+  .tree.forked .forkline span { opacity: 1; transition-delay: .18s; }
+  .kidswrap { position: relative; }
   .kids { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; position: relative; padding-top: 14px; }
-  .kids::before { content: ""; position: absolute; top: 0; left: calc(16.666% - 2px); right: calc(16.666% - 2px); border-top: 1px solid var(--border); }
-  .kid { position: relative; text-align: left; cursor: pointer; width: 100%; display: block; transition: border-color .15s, opacity .2s; }
+  .kids::before { content: ""; position: absolute; top: 0; left: calc(16.666% - 2px); right: calc(16.666% - 2px); border-top: 1px solid var(--border); transform: scaleX(0); transform-origin: center; transition: transform .18s ease-in; }
+  .tree.forked .kids::before { transform: scaleX(1); transition: transform .32s ease-out .26s; }
+  .kid { position: relative; text-align: left; cursor: pointer; width: 100%; display: block; opacity: 0; transform: translateY(-6px) scale(.96); transform-origin: top center; transition: opacity .35s ease-out, transform .35s ease-out; }
+  .tree.forked .kid { opacity: 1; transform: none; }
+  .tree.forked .kid.lost { opacity: .55; }
   .kid::before { content: ""; position: absolute; left: 50%; top: -15px; height: 14px; border-left: 1px solid var(--border); }
+  .kid::after { content: ""; position: absolute; inset: -1px; border: 1px solid var(--good); border-radius: 8px; opacity: 0; transition: opacity .4s ease-out; pointer-events: none; }
+  .kid.win::after { opacity: 1; }
   .kid:hover { border-color: #3a3a3a; }
   .kid[aria-selected="true"] { border-color: var(--accent); background: var(--accent-dim); }
-  .kid.win { border-color: var(--good); }
-  .kid.lost { opacity: .62; }
   .kid .name { display: block; min-height: 2.9em; }
   .chip { display: inline-block; font-family: var(--mono); font-size: 11px; border-radius: 4px; padding: 0 6px; border: 1px solid var(--border); color: var(--muted); margin-top: 6px; }
   .chip.run { color: var(--accent); border-color: var(--accent); }
   .chip.fail { color: var(--bad); border-color: rgba(217,140,140,.5); }
   .chip.pass { color: var(--good); border-color: rgba(143,191,154,.6); }
-  .hidden { visibility: hidden; }
-  .gone { display: none; }
+  .chip.verdict { opacity: 0; transition: opacity .35s ease-out; }
+  .chip.verdict.on { opacity: 1; }
+  .chip .pulse { width: 5px; height: 5px; margin-left: 5px; }
+  .gone { display: none !important; }
   .placeholder { color: var(--muted); text-align: center; padding: 40px 12px; font-size: 13px; }
+  #treeEmpty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 12px; pointer-events: none; transition: opacity .25s ease-out; }
+  .tree.forked #treeEmpty { opacity: 0; }
 
-  .detail { border-top: 1px solid var(--border); padding: 10px 12px 12px; }
+  .detail { border-top: 1px solid var(--border); padding: 10px 12px 12px; display: grid; }
+  .pane { grid-area: 1 / 1; min-width: 0; opacity: 0; visibility: hidden; transition: opacity .22s ease-out, visibility 0s linear .22s; }
+  .pane.on { opacity: 1; visibility: visible; transition: opacity .22s ease-out .06s, visibility 0s; }
   .detail h3 { font-size: 13px; font-weight: 600; }
-  .detail p { color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+  .detail p { color: var(--muted); font-size: 12.5px; margin-top: 2px; min-height: 1.5em; }
   .detail .lbl { font-size: 10.5px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin-top: 10px; }
 
   .compare { padding: 0 12px 12px; }
@@ -95,7 +113,10 @@
   .bar .lab { display: flex; justify-content: space-between; gap: 10px; font-size: 12.5px; }
   .bar .lab span:last-child { font-family: var(--mono); font-size: 12px; white-space: nowrap; }
   .track { position: relative; height: 10px; background: #171717; border-radius: 3px; margin-top: 4px; overflow: hidden; }
-  .fill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent); border-radius: 3px; width: 0; transition: width .6s ease; }
+  .fill { position: absolute; left: 0; top: 0; bottom: 0; width: 100%; background: var(--accent); border-radius: 3px; transform: translateX(-101%); transition: transform .75s cubic-bezier(.2,.7,.2,1); will-change: transform; }
+  .bars.in .fill { transform: translateX(calc((var(--v) - 1) * 100%)); }
+  .bars.in .bar:nth-child(2) .fill { transition-delay: .09s; }
+  .bars.in .bar:nth-child(3) .fill { transition-delay: .18s; }
   .fill.alt { background: #4a4a4a; }
   .p99 { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--text); opacity: .55; }
 
@@ -106,6 +127,7 @@
   .tile .v { font-family: var(--mono); font-size: 17px; }
   .tile .k { font-size: 11.5px; color: var(--muted); line-height: 1.35; }
   .note { font-size: 11.5px; color: var(--muted); margin-top: 10px; }
+  .noanim *, .noanim *::before, .noanim *::after { transition: none !important; }
   footer { margin-top: 12px; font-size: 11.5px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px 14px; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
@@ -118,7 +140,8 @@
     .steps button { font-size: 0; min-height: 22px; }
     .steps .n { display: inline; font-size: 11px; }
     .kids { grid-template-columns: minmax(0, 1fr); padding: 0 0 0 16px; gap: 8px; }
-    .kids::before { top: 0; bottom: 24px; left: 0; right: auto; border-top: 0; border-left: 1px solid var(--border); }
+    .kids::before { top: 0; bottom: 24px; left: 0; right: auto; border-top: 0; border-left: 1px solid var(--border); transform: scaleY(0); transform-origin: top; }
+    .tree.forked .kids::before { transform: scaleY(1); }
     .kid::before { left: -16px; top: 22px; height: 0; width: 15px; border-left: 0; border-top: 1px solid var(--border); }
     .kid .name { min-height: 0; }
     .forkline { justify-content: flex-start; }
@@ -128,7 +151,7 @@
   }
   @media (prefers-reduced-motion: reduce) {
     .pulse { animation: none; }
-    .fill, .kid { transition: none; }
+    *, *::before, *::after { transition: none !important; }
   }
 </style>
 </head>
@@ -152,18 +175,20 @@
   <div class="grid">
     <section class="panel" aria-labelledby="h-term">
       <h2 id="h-term">Agent session <small id="prov"></small></h2>
-      <div class="term" id="term" tabindex="0" role="log" aria-label="Agent session transcript"></div>
+      <div class="term" id="term" tabindex="0" role="log" aria-label="Agent session transcript"><div class="placeholder" id="termEmpty">Press Play to replay the session.</div></div>
     </section>
 
     <section class="panel" aria-labelledby="h-tree">
       <h2 id="h-tree">Fork tree <small>select a branch</small></h2>
-      <div id="treeEmpty" class="placeholder">The sandbox has not been forked yet.<br>Press Play, or step forward.</div>
-      <div class="tree gone" id="tree">
-        <div class="node parent"><b>parent sandbox</b><div class="sub" id="parentSub"></div></div>
+      <div class="tree" id="tree">
+        <div class="node parent"><b>parent sandbox</b><div class="sub"><span id="parentId"></span><span id="parentRun"> · still running</span></div></div>
         <div class="forkline"><span id="forkline"></span></div>
-        <div class="kids" id="kids" role="tablist" aria-label="Fork branches"></div>
+        <div class="kidswrap">
+          <div class="kids" id="kids" role="tablist" aria-label="Fork branches" inert></div>
+          <div id="treeEmpty" class="placeholder"><span>The sandbox has not been forked yet.<br>Press Play, or step forward.</span></div>
+        </div>
       </div>
-      <div class="detail gone" id="detail" role="tabpanel" tabindex="0" aria-live="off"></div>
+      <div class="detail gone" id="detail"></div>
       <div class="compare gone" id="compare"></div>
     </section>
   </div>
@@ -192,17 +217,19 @@
     $("term").textContent = "Recording data (data.js) did not load.";
     return;
   }
-  var S = D.session, R = D.results || null, EV = S.events;
+  var S = D.session, R = D.results || null, EV = S.events, N = EV.length;
   var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); };
   var ms = function (v) { return v >= 100 ? v.toFixed(0) : v.toFixed(1); };
-  var short = function (id) { return id.replace(/^sb-/, "").slice(0, 6); };
+  var clamp = function (v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; };
+  var make = function (html) { var t = document.createElement("template"); t.innerHTML = html; return t.content.firstChild; };
 
   // ---- Model: split the event list into steps ---------------------------
-  var parent = null, kids = [], kidIndex = {};
+  var parent = null, kids = [], kidIndex = {}, forkEv = null, baseEv = null;
   EV.forEach(function (e) {
     if (e.type === "sandbox" && !parent) parent = e.sb;
-    if (e.type === "fork") e.fork.children.forEach(function (c, i) { kids.push(c.id); kidIndex[c.id] = i; });
+    if (e.type === "fork") { forkEv = e; e.fork.children.forEach(function (c, i) { kids.push(c.id); kidIndex[c.id] = i; }); }
+    if (e.type === "baseline") baseEv = e;
   });
   var STEP_NAMES = ["Task", "Restore sandbox", "Set up state", "First attempt", "Fork", "Three fixes in parallel", "Verdict"];
   var stepOf = [], cur = 0;
@@ -215,217 +242,386 @@
     else if (e.type === "verdict") cur = 6;
     stepOf[i] = cur;
   });
-  var stepEnd = [];   // index one past the last event of each step
-  for (var s = 0; s < STEP_NAMES.length; s++) { stepEnd[s] = 0; }
-  stepOf.forEach(function (st, i) { stepEnd[st] = i + 1; });
+  var stepEnd = [], stepFirst = [];   // one past the last event, and the first event, of each step
+  for (var s = 0; s < STEP_NAMES.length; s++) { stepEnd[s] = 0; stepFirst[s] = -1; }
+  stepOf.forEach(function (st, i) { stepEnd[st] = i + 1; if (stepFirst[st] < 0) stepFirst[st] = i; });
   for (s = 1; s < stepEnd.length; s++) if (!stepEnd[s]) stepEnd[s] = stepEnd[s - 1];
+
+  // ---- Playback timeline -------------------------------------------------
+  // P[i] is the playback time at which event i is applied. Gaps are the
+  // recorded gaps, clamped so short ones stay visible and long ones do not
+  // drag, plus a reading pause at step boundaries and room for the fork
+  // animation.
+  var P = [], MIN_GAP = 250, MAX_GAP = 1200;
+  EV.forEach(function (e, i) {
+    if (!i) { P[0] = 350; return; }
+    var prev = EV[i - 1], g = clamp(e.t - prev.t, MIN_GAP, MAX_GAP);
+    if (e.type === "output" && !/\S/.test(e.text)) g = 0;          // a bare newline rides with its line
+    if (stepOf[i] !== stepOf[i - 1]) g += 550;
+    if (prev.type === "fork") g += 1100;
+    if (e.type === "verdict") g += 350;
+    P[i] = P[i - 1] + g;
+  });
+  var TOTAL = P[N - 1] + 500, T_END = EV[N - 1].t;
 
   // ---- State -------------------------------------------------------------
   var cursor = 0;            // number of events applied
-  var playing = false, timer = null;
-  var selected = null, userPicked = false;
+  var pt = 0;                // playback clock, ms
+  var playing = false, reduceTimer = null;
+  var selected = kids[0] || null, userPicked = false, verdictSb = null;
+  var undo = [];
+  var K = kids.map(function () { return { cand: null, status: "ready", ms: 0 }; });
+  var term = $("term"), tree = $("tree");
 
   function currentStep() { return cursor === 0 ? -1 : stepOf[cursor - 1]; }
 
-  // ---- Rendering ---------------------------------------------------------
-  function codeBlock(src, cls) { return '<pre class="' + (cls || "") + '"><code>' + esc(src.replace(/\s+$/, "")) + "</code></pre>"; }
-
-  function render() {
-    var rows = [], runs = {}, kid = {}, forked = null, verdict = null, baseline = null, openRun = null;
-    var now = cursor ? EV[cursor - 1].t : 0;
-    kids.forEach(function (id) { kid[id] = { out: [], status: "ready" }; });
-    var ts = function (e) { return '<span class="ts">' + ("      " + e.t.toFixed(0)).slice(-5) + "ms</span>"; };
-
-    for (var i = 0; i < cursor; i++) {
-      var e = EV[i], k = kid[e.sb];
-      if (k) {                                   // events of a fork child
-        if (e.type === "candidate") k.cand = e.candidate;
-        else if (e.type === "run_start") k.status = "running";
-        else if (e.type === "output") k.out.push(e);
-        else if (e.type === "run_end") { k.status = e.exit.code === 0 ? "pass" : "fail"; k.ms = e.ms; k.exit = e.exit; }
-        if (e.type !== "verdict") continue;
-      }
-      switch (e.type) {
-        case "task":
-          rows.push('<div class="row task"><span class="muted">Task: </span>' + esc(e.text).replace(/`([^`]+)`/g, '<span class="mono">$1</span>') + "</div>");
-          break;
-        case "sandbox":
-          var ph = (e.sandbox.phases || []).filter(function (p) { return p.ms >= 0.5; }).map(function (p) { return p.name.replace(/_/g, " ") + " " + ms(p.ms); }).join(", ");
-          rows.push('<div class="row">' + ts(e) + '<span class="who">burrow</span> sandbox ' + esc(e.sb) + " restored from snapshot, ready in <b>" + ms(e.sandbox.ready_ms) + ' ms</b><div class="muted">        ' + esc(ph) + " (ms) · " + e.sandbox.vcpus + " vCPU, " + e.sandbox.mem_mib + " MiB, no network device</div></div>");
-          break;
-        case "code":
-          rows.push('<div class="row">' + ts(e) + '<span class="who">agent</span> ' + esc(e.label) + "<details><summary>show " + e.code.trim().split("\n").length + " lines of Python</summary>" + codeBlock(e.code) + "</details></div>");
-          break;
-        case "candidate":
-          rows.push('<div class="row">' + ts(e) + '<span class="who">agent</span> ' + esc(e.candidate.name) + ': <span class="muted">' + esc(e.candidate.rationale) + "</span>" + codeBlock(e.candidate.code) + "</div>");
-          break;
-        case "run_start":
-          openRun = { label: e.label, out: [], t: e.t, done: false };
-          runs[e.label] = openRun;
-          rows.push(openRun);
-          break;
-        case "output":
-          if (openRun) openRun.out.push(e);
-          break;
-        case "run_end":
-          if (openRun) { openRun.done = true; openRun.exit = e.exit; openRun.ms = e.ms; }
-          break;
-        case "note":
-          rows.push('<div class="row">' + ts(e) + '<span class="who">agent</span> ' + esc(e.text) + "</div>");
-          break;
-        case "fork":
-          forked = e;
-          rows.push('<div class="row">' + ts(e) + '<span class="who">burrow</span> forked ' + esc(e.sb) + " into " + e.fork.children.length + " children in <b>" + ms(e.fork.total_ms) + ' ms</b><div class="muted">        snapshot ' + ms(e.fork.snapshot_ms) + " ms (" + (e.fork.snapshot.bytes / 1048576).toFixed(0) + " MiB of guest memory), restore all children " + ms(e.fork.restore_ms) + " ms</div></div>");
-          break;
-        case "verdict":
-          verdict = e;
-          rows.push('<div class="row">' + ts(e) + '<span class="who">agent</span> <span class="ok">' + esc(e.label || "") + "</span> " + esc(e.text) + "</div>");
-          break;
-        case "baseline":
-          baseline = e;
-          rows.push('<div class="row">' + ts(e) + '<span class="who">burrow</span> control run without fork finished in ' + ms(e.ms) + ' ms <span class="muted">(three fresh sandboxes, each repeating the setup)</span></div>');
-          break;
-        case "done":
-          rows.push('<div class="row">' + ts(e) + '<span class="who">burrow</span> ' + esc(e.text) + ' <span class="muted">No microVM, socket or snapshot file left on the host.</span></div>');
-          break;
-      }
-    }
-    // Child results also get one line each in the transcript, in order.
-    var html = rows.map(function (r) {
-      if (typeof r === "string") return r;
-      var body = r.out.map(function (o) { return '<span class="' + (o.stream === "stderr" ? "err" : "") + '">' + esc(o.text) + "</span>"; }).join("");
-      var tail = r.done
-        ? '<span class="' + (r.exit.code === 0 ? "ok" : "err") + '">exit ' + r.exit.code + "</span> <span class=\"muted\">" + ms(r.ms) + " ms in the guest</span>"
-        : '<span class="muted">running</span><span class="pulse"></span>';
-      return '<div class="row"><span class="ts">' + ("      " + r.t.toFixed(0)).slice(-5) + 'ms</span><span class="who">sandbox</span> run: ' + esc(r.label) + " · " + tail + (body ? '<pre class="out">' + body + "</pre>" : "") + "</div>";
-    }).join("");
-    var term = $("term");
-    // Keep <details> the visitor opened open across re-renders.
-    var open = [];
-    term.querySelectorAll("details").forEach(function (d, i) { if (d.open) open.push(i); });
-    term.innerHTML = html || '<div class="placeholder">Press Play to replay the session.</div>';
-    term.querySelectorAll("details").forEach(function (d, i) { if (open.indexOf(i) >= 0) d.open = true; });
-    if (playing || cursor === EV.length) term.scrollTop = term.scrollHeight;
-
-    // Fork tree.
-    $("tree").classList.toggle("gone", !forked);
-    $("treeEmpty").classList.toggle("gone", !!forked);
-    if (forked) {
-      $("forkline").textContent = "fork · " + ms(forked.fork.total_ms) + " ms";
-      kids.forEach(function (id, i) {
-        var b = $("kid" + i), k = kid[id];
-        var chip = { ready: ["restored in " + ms(forked.fork.children[i].ready_ms) + " ms", ""], running: ["running", "run"], fail: ["failed · " + ms(k.ms || 0) + " ms", "fail"], pass: ["tests pass · " + ms(k.ms || 0) + " ms", "pass"] }[k.status];
-        var won = verdict && verdict.sb === id, lost = verdict && verdict.sb !== id;
-        b.className = "node kid" + (won ? " win" : "") + (lost ? " lost" : "");
-        b.setAttribute("aria-selected", selected === id ? "true" : "false");
-        b.tabIndex = selected === id || (!selected && i === 0) ? 0 : -1;
-        b.innerHTML = '<b class="name">' + esc(k.cand ? k.cand.name : "child " + (i + 1)) + '</b><span class="sub">' + esc(id) + '</span><br><span class="chip ' + chip[1] + '">' + esc(chip[0]) + "</span>" + (won ? ' <span class="chip pass">kept</span>' : lost ? ' <span class="chip">discarded</span>' : "");
-      });
-      if (!selected) selected = kids[0];
-      if (verdict && !userPicked) selected = verdict.sb;
-      kids.forEach(function (id, i) { $("kid" + i).setAttribute("aria-selected", selected === id ? "true" : "false"); $("kid" + i).tabIndex = selected === id ? 0 : -1; });
-    }
-    var det = $("detail");
-    det.classList.toggle("gone", !forked);
-    if (forked && selected) {
-      var k2 = kid[selected], c = k2.cand;
-      var out = k2.out.map(function (o) { return '<span class="' + (o.stream === "stderr" ? "err" : "ok") + '">' + esc(o.text) + "</span>"; }).join("");
-      det.setAttribute("aria-labelledby", "kid" + kidIndex[selected]);
-      det.innerHTML = "<h3>" + esc(c ? c.name : selected) + '</h3><p>' + esc(c ? c.rationale : "") + "</p>" +
-        (c ? '<div class="lbl">Code run in ' + esc(selected) + "</div>" + codeBlock(c.code) : "") +
-        '<div class="lbl">Output</div><pre class="out">' + (out || '<span class="muted">' + (k2.status === "running" ? "running…" : "not started yet") + "</span>") + "</pre>";
-    }
-    var cmp = $("compare");
-    cmp.classList.toggle("gone", !baseline);
-    if (baseline) {
-      var f = baseline.data.fork_path_ms, b0 = baseline.data.baseline_ms, mx = Math.max(f, b0);
-      cmp.innerHTML = '<div class="lbl muted" style="font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;margin:2px 0 8px">Same three fixes, measured both ways</div><div class="bars">' +
-        '<div class="bar"><div class="lab"><span>Fork once, run in 3 children</span><span>' + ms(f) + ' ms</span></div><div class="track"><div class="fill" style="width:' + (f / mx * 100) + '%"></div></div></div>' +
-        '<div class="bar"><div class="lab"><span>3 fresh sandboxes, each redoing setup</span><span>' + ms(b0) + ' ms</span></div><div class="track"><div class="fill alt" style="width:' + (b0 / mx * 100) + '%"></div></div></div></div>';
-    }
-    $("parentSub").textContent = parent + (forked ? " · still running" : "");
-
-    // Controls and step rail.
-    var st = currentStep();
-    $("clock").textContent = "t = " + now.toFixed(0) + " ms of " + EV[EV.length - 1].t.toFixed(0) + " ms recorded";
-    $("play").textContent = playing ? "Pause" : (cursor >= EV.length ? "Replay" : "Play");
-    $("prev").disabled = cursor === 0;
-    $("next").disabled = cursor >= EV.length;
-    document.querySelectorAll("#steps button").forEach(function (b, i) {
-      b.className = i < st ? "done" : i === st ? "current" : "";
-      if (i === st) b.setAttribute("aria-current", "step"); else b.removeAttribute("aria-current");
-    });
+  // ---- Motion helpers ----------------------------------------------------
+  function enter(el, delay, dy) {
+    if (reduce || !el.animate) return;
+    el.animate([{ opacity: 0, transform: "translateY(" + (dy == null ? 6 : dy) + "px)" }, { opacity: 1, transform: "none" }],
+      { duration: 200, delay: delay || 0, easing: "ease-out", fill: "backwards" });
+  }
+  function codeBlock(src, cls) {
+    return '<pre class="' + (cls || "") + '"><code>' + src.replace(/\s+$/, "").split("\n").map(function (l) { return '<span class="ln">' + esc(l) + "</span>"; }).join("") + "</code></pre>";
+  }
+  function revealLines(root, base) {
+    if (reduce) return;
+    root.querySelectorAll(".ln").forEach(function (ln, j) { enter(ln, (base || 0) + 70 + Math.min(j, 16) * 26, 4); });
   }
 
-  // ---- Playback ----------------------------------------------------------
-  var lastAnnounced = -1;
-  function announce() {
-    var st = currentStep();
-    if (st !== lastAnnounced && st >= 0) { $("live").textContent = "Step " + (st + 1) + " of " + STEP_NAMES.length + ": " + STEP_NAMES[st]; lastAnnounced = st; }
+  // ---- Terminal: rows are appended once and never rebuilt ---------------
+  var follow = true, scrollDirty = true, scrollPos = 0, scrollTarget = 0, openRun = null;
+  var ts = function (t) { return '<span class="ts">' + ("      " + t.toFixed(0)).slice(-5) + "ms</span>"; };
+  function addRow(html, animate, k) {
+    var row = make(html);
+    term.appendChild(row);
+    $("termEmpty").classList.add("gone");
+    if (animate) { enter(row, Math.min(k, 8) * 40); revealLines(row, Math.min(k, 8) * 40); }
+    scrollDirty = true;
+    return function () { row.remove(); scrollDirty = true; if (!term.querySelector(".row")) $("termEmpty").classList.remove("gone"); };
   }
-  function goto(n) { cursor = Math.max(0, Math.min(EV.length, n)); render(); announce(); }
-  function stop() { playing = false; clearTimeout(timer); timer = null; }
-  function tick() {
-    if (!playing) return;
-    if (cursor >= EV.length) { stop(); render(); return; }
-    if (reduce) {            // no streaming: one whole step at a time
-      goto(stepEnd[currentStep() + 1]);
-      timer = setTimeout(tick, 2600);
-      return;
+  var RUNNING = '<span class="muted">running</span><span class="pulse"></span>';
+
+  function applyMain(e, animate, k) {
+    switch (e.type) {
+      case "task":
+        return addRow('<div class="row task"><span class="muted">Task: </span>' + esc(e.text).replace(/`([^`]+)`/g, '<span class="mono">$1</span>') + "</div>", animate, k);
+      case "sandbox":
+        var ph = (e.sandbox.phases || []).filter(function (p) { return p.ms >= 0.5; }).map(function (p) { return p.name.replace(/_/g, " ") + " " + ms(p.ms); }).join(", ");
+        var u1 = addRow('<div class="row">' + ts(e.t) + '<span class="who">burrow</span> sandbox ' + esc(e.sb) + " restored from snapshot, ready in <b>" + ms(e.sandbox.ready_ms) + ' ms</b><div class="muted">        ' + esc(ph) + " (ms) · " + e.sandbox.vcpus + " vCPU, " + e.sandbox.mem_mib + " MiB, no network device</div></div>", animate, k);
+        tree.classList.add("live");
+        return function () { tree.classList.remove("live"); u1(); };
+      case "code":
+        return addRow('<div class="row">' + ts(e.t) + '<span class="who">agent</span> ' + esc(e.label) + "<details><summary>show " + e.code.trim().split("\n").length + " lines of Python</summary>" + codeBlock(e.code) + "</details></div>", animate, k);
+      case "candidate":
+        return addRow('<div class="row">' + ts(e.t) + '<span class="who">agent</span> ' + esc(e.candidate.name) + ': <span class="muted">' + esc(e.candidate.rationale) + "</span>" + codeBlock(e.candidate.code) + "</div>", animate, k);
+      case "run_start":
+        var prevRun = openRun;
+        var u2 = addRow('<div class="row">' + ts(e.t) + '<span class="who">sandbox</span> run: ' + esc(e.label) + ' · <span class="tail">' + RUNNING + '</span><pre class="out gone"></pre></div>', animate, k);
+        var row = term.lastChild;
+        openRun = { tail: row.querySelector(".tail"), pre: row.querySelector("pre") };
+        return function () { openRun = prevRun; u2(); };
+      case "output":
+        if (!openRun) return null;
+        var run = openRun, sp = document.createElement("span");
+        if (e.stream === "stderr") sp.className = "err";
+        sp.textContent = e.text;
+        run.pre.appendChild(sp);
+        run.pre.classList.remove("gone");
+        if (animate) enter(sp, 0, 0);
+        scrollDirty = true;
+        return function () { sp.remove(); if (!run.pre.firstChild) run.pre.classList.add("gone"); scrollDirty = true; };
+      case "run_end":
+        if (!openRun) return null;
+        var r = openRun;
+        r.tail.innerHTML = '<span class="' + (e.exit.code === 0 ? "ok" : "err") + '">exit ' + e.exit.code + '</span> <span class="muted">' + ms(e.ms) + " ms in the guest</span>";
+        if (animate) enter(r.tail.firstChild, 0, 0);
+        return function () { r.tail.innerHTML = RUNNING; };
+      case "note":
+        return addRow('<div class="row">' + ts(e.t) + '<span class="who">agent</span> ' + esc(e.text) + "</div>", animate, k);
+      case "fork":
+        var u3 = addRow('<div class="row">' + ts(e.t) + '<span class="who">burrow</span> forked ' + esc(e.sb) + " into " + e.fork.children.length + " children in <b>" + ms(e.fork.total_ms) + ' ms</b><div class="muted">        snapshot ' + ms(e.fork.snapshot_ms) + " ms (" + (e.fork.snapshot.bytes / 1048576).toFixed(0) + " MiB of guest memory), restore all children " + ms(e.fork.restore_ms) + " ms</div></div>", animate, k);
+        showFork(true, animate);
+        return function () { showFork(false, false); u3(); };
+      case "verdict":
+        var u4 = addRow('<div class="row">' + ts(e.t) + '<span class="who">agent</span> <span class="ok">' + esc(e.label || "") + "</span> " + esc(e.text) + "</div>", animate, k);
+        verdictSb = e.sb;
+        if (!userPicked) selected = e.sb;
+        paintTree(animate);
+        return function () { verdictSb = null; if (!userPicked) selected = kids[0]; paintTree(false); u4(); };
+      case "baseline":
+        var u5 = addRow('<div class="row">' + ts(e.t) + '<span class="who">burrow</span> control run without fork finished in ' + ms(e.ms) + ' ms <span class="muted">(three fresh sandboxes, each repeating the setup)</span></div>', animate, k);
+        showCompare(true, animate);
+        return function () { showCompare(false, false); u5(); };
+      case "done":
+        return addRow('<div class="row">' + ts(e.t) + '<span class="who">burrow</span> ' + esc(e.text) + ' <span class="muted">No microVM, socket or snapshot file left on the host.</span></div>', animate, k);
     }
-    var next = EV[cursor], prev = cursor ? EV[cursor - 1] : null;
-    // Real gaps between events, capped so nobody waits on a long run, plus
-    // a reading pause whenever a new step begins.
-    var gap = prev ? Math.min(next.t - prev.t, 1500) : 0;
-    if (!prev || stepOf[cursor] !== stepOf[cursor - 1]) gap += prev ? 1100 : 0;
-    if (next.type === "candidate" || next.type === "verdict") gap += 500;
-    timer = setTimeout(function () { goto(cursor + 1); tick(); }, gap);
-  }
-  function play() {
-    if (cursor >= EV.length) { cursor = 0; userPicked = false; selected = null; }
-    playing = true; render(); tick();
-  }
-  function stepTo(dir) {
-    stop();
-    var st = currentStep();
-    if (dir > 0) goto(stepEnd[Math.min(st + 1, STEP_NAMES.length - 1)]);
-    else goto(st <= 0 ? 0 : stepEnd[st - 1]);
+    return null;
   }
 
-  // ---- Static parts ------------------------------------------------------
-  STEP_NAMES.forEach(function (name, i) {
-    var li = document.createElement("li"), b = document.createElement("button");
-    b.type = "button";
-    b.innerHTML = '<span class="n">' + (i + 1) + "</span><span>" + (i + 1) + ". " + esc(name) + "</span>";
-    b.setAttribute("aria-label", "Go to step " + (i + 1) + ": " + name);
-    b.addEventListener("click", function () { stop(); goto(stepEnd[i]); });
-    li.appendChild(b); $("steps").appendChild(li);
-  });
+  // ---- Fork tree and branch detail: built once, then only updated -------
+  var kidEl = [], paneEl = [], painted = [];
   kids.forEach(function (id, i) {
-    var b = document.createElement("button");
-    b.type = "button"; b.id = "kid" + i; b.className = "node kid"; b.setAttribute("role", "tab"); b.setAttribute("aria-controls", "detail");
-    b.addEventListener("click", function () { selected = id; userPicked = true; render(); });
+    var b = make('<button type="button" class="node kid" role="tab" id="kid' + i + '" aria-controls="pane' + i + '"><b class="name"></b><span class="sub">' + esc(id) + '</span><br><span class="chip status"></span> <span class="chip verdict"></span></button>');
+    b.addEventListener("click", function () { selected = id; userPicked = true; paintTree(true); });
     b.addEventListener("keydown", function (ev) {
       var d = ev.key === "ArrowRight" || ev.key === "ArrowDown" ? 1 : ev.key === "ArrowLeft" || ev.key === "ArrowUp" ? -1 : 0;
       if (!d) return;
       ev.preventDefault(); ev.stopPropagation();
       var j = (i + d + kids.length) % kids.length;
-      selected = kids[j]; userPicked = true; render(); $("kid" + j).focus();
+      selected = kids[j]; userPicked = true; paintTree(true); kidEl[j].b.focus();
     });
     $("kids").appendChild(b);
+    kidEl[i] = { b: b, name: b.querySelector(".name"), chip: b.querySelector(".status"), verdict: b.querySelector(".verdict") };
+    var p = make('<div class="pane" id="pane' + i + '" role="tabpanel" aria-labelledby="kid' + i + '" tabindex="0"><h3></h3><p></p><div class="lbl codelbl gone">Code run in ' + esc(id) + '</div><div class="code gone"></div><div class="lbl">Output</div><pre class="out"><span class="muted hint"></span></pre></div>');
+    $("detail").appendChild(p);
+    paneEl[i] = { p: p, h: p.querySelector("h3"), why: p.querySelector("p"), lbl: p.querySelector(".codelbl"), code: p.querySelector(".code"), out: p.querySelector("pre.out"), hint: p.querySelector(".hint") };
+    painted[i] = {};
   });
-  $("play").addEventListener("click", function () { if (playing) { stop(); render(); } else play(); });
+  if (forkEv) $("forkline").textContent = "fork · " + ms(forkEv.fork.total_ms) + " ms";
+  $("parentId").textContent = parent || "";
+
+  function setText(el, cache, key, text, animate) {
+    if (cache[key] === text) return false;
+    cache[key] = text; el.textContent = text;
+    if (animate) enter(el, 0, 3);
+    return true;
+  }
+  function paintTree(animate) {
+    kids.forEach(function (id, i) {
+      var k = K[i], el = kidEl[i], pn = paneEl[i], c = painted[i];
+      setText(el.name, c, "name", k.cand ? k.cand.name : "child " + (i + 1), animate);
+      var chip = { ready: ["restored in " + ms(forkEv.fork.children[i].ready_ms) + " ms", ""], running: ["running", "run"], fail: ["failed · " + ms(k.ms) + " ms", "fail"], pass: ["tests pass · " + ms(k.ms) + " ms", "pass"] }[k.status];
+      if (c.chip !== chip[0]) {
+        c.chip = chip[0];
+        el.chip.className = "chip status " + chip[1];
+        el.chip.innerHTML = esc(chip[0]) + (k.status === "running" ? '<span class="pulse"></span>' : "");
+        if (animate) enter(el.chip, 0, 3);
+      }
+      var won = verdictSb === id, lost = verdictSb !== null && !won, v = won ? "kept" : lost ? "discarded" : "";
+      if (c.v !== v) {
+        c.v = v;
+        if (v) { el.verdict.textContent = v; el.verdict.className = "chip verdict on" + (won ? " pass" : ""); }
+        else el.verdict.classList.remove("on");
+        el.b.classList.toggle("win", won); el.b.classList.toggle("lost", lost);
+      }
+      var sel = selected === id;
+      if (c.sel !== sel) {
+        c.sel = sel;
+        el.b.setAttribute("aria-selected", sel ? "true" : "false");
+        el.b.tabIndex = sel ? 0 : -1;
+        pn.p.classList.toggle("on", sel);
+      }
+      setText(pn.h, c, "h", k.cand ? k.cand.name : id, false);
+      setText(pn.why, c, "why", k.cand ? k.cand.rationale : "", false);
+      var code = k.cand ? k.cand.code : "";
+      if (c.code !== code) {
+        c.code = code;
+        pn.code.innerHTML = code ? codeBlock(code) : "";
+        pn.code.classList.toggle("gone", !code); pn.lbl.classList.toggle("gone", !code);
+        if (animate && code && sel) revealLines(pn.code, 0);
+      }
+      var hint = pn.out.childNodes.length > 1 ? "" : k.status === "running" ? "running…" : k.status === "ready" ? "not started yet" : "no output";
+      if (c.hint !== hint) { c.hint = hint; pn.hint.textContent = hint; }
+    });
+  }
+  function showFork(on, animate) {
+    tree.classList.toggle("forked", on);
+    $("kids").inert = !on;
+    $("detail").classList.toggle("gone", !on);
+    if (on && animate && !reduce) {
+      kidEl.forEach(function (el, i) {
+        if (!el.b.animate) return;
+        el.b.animate([{ opacity: 0, transform: "translateY(-8px) scale(.94)" }, { opacity: 1, transform: "none" }],
+          { duration: 340, delay: 520 + i * 120, easing: "cubic-bezier(.2,.7,.2,1)", fill: "backwards" });
+      });
+      enter($("detail"), 900, 6);
+    }
+    paintTree(false);
+  }
+  function applyKid(e, animate) {
+    var i = kidIndex[e.sb], k = K[i], prev = { cand: k.cand, status: k.status, ms: k.ms }, sp = null, pn = paneEl[i];
+    if (e.type === "candidate") k.cand = e.candidate;
+    else if (e.type === "run_start") k.status = "running";
+    else if (e.type === "run_end") { k.status = e.exit.code === 0 ? "pass" : "fail"; k.ms = e.ms || 0; }
+    else if (e.type === "output") {
+      sp = document.createElement("span");
+      sp.className = e.stream === "stderr" ? "err" : "ok";
+      sp.textContent = e.text;
+      pn.out.appendChild(sp);
+      if (animate) enter(sp, 0, 0);
+    }
+    paintTree(animate);
+    return function () { k.cand = prev.cand; k.status = prev.status; k.ms = prev.ms; if (sp) sp.remove(); paintTree(false); };
+  }
+
+  // Fork path against the no-fork control: built once, revealed on its event.
+  if (baseEv) {
+    var f = baseEv.data.fork_path_ms, b0 = baseEv.data.baseline_ms, mx = Math.max(f, b0);
+    $("compare").innerHTML = '<div class="lbl muted" style="font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;margin:2px 0 8px">Same three fixes, measured both ways</div><div class="bars" id="cmpBars">' +
+      '<div class="bar"><div class="lab"><span>Fork once, run in 3 children</span><span>' + ms(f) + ' ms</span></div><div class="track"><div class="fill" style="--v:' + (f / mx) + '"></div></div></div>' +
+      '<div class="bar"><div class="lab"><span>3 fresh sandboxes, each redoing setup</span><span>' + ms(b0) + ' ms</span></div><div class="track"><div class="fill alt" style="--v:' + (b0 / mx) + '"></div></div></div></div>';
+  }
+  function showCompare(on, animate) {
+    var c = $("compare"), bars = $("cmpBars");
+    c.classList.toggle("gone", !on);
+    if (!on) { bars.classList.remove("in"); return; }
+    if (animate && !reduce) {
+      enter(c, 0, 6);
+      // Let the bars start from empty on the frame after they are laid out.
+      requestAnimationFrame(function () { requestAnimationFrame(function () { if (!c.classList.contains("gone")) bars.classList.add("in"); }); });
+    } else bars.classList.add("in");
+  }
+
+  // ---- Applying and undoing events --------------------------------------
+  function apply(i, animate, k) {
+    var e = EV[i];
+    undo[i] = (kidIndex[e.sb] !== undefined && e.type !== "verdict") ? applyKid(e, animate) : applyMain(e, animate, k);
+  }
+  function seek(n, animate) {
+    n = clamp(n, 0, N);
+    while (cursor > n) { cursor--; if (undo[cursor]) undo[cursor](); undo[cursor] = null; }
+    var k = 0;
+    while (cursor < n) { apply(cursor, animate, k++); cursor++; }
+    pt = cursor ? P[cursor - 1] : 0;
+    follow = true; scrollDirty = true;
+    syncUI(); kick();
+  }
+
+  // ---- Controls, step rail, clock ---------------------------------------
+  var stepBtn = [], stepFill = [], stepVal = [], lastClock = "", lastAnnounced = -1;
+  STEP_NAMES.forEach(function (name, i) {
+    var li = document.createElement("li");
+    var b = make('<button type="button"><span class="seg"><i></i></span><span class="n">' + (i + 1) + "</span><span>" + (i + 1) + ". " + esc(name) + "</span></button>");
+    b.setAttribute("aria-label", "Go to step " + (i + 1) + ": " + name);
+    b.addEventListener("click", function () { pause(); seek(stepEnd[i], true); });
+    li.appendChild(b); $("steps").appendChild(li);
+    stepBtn[i] = b; stepFill[i] = b.querySelector("i"); stepVal[i] = 0;
+  });
+  function syncUI() {
+    var st = currentStep();
+    $("play").textContent = playing ? "Pause" : (cursor >= N ? "Replay" : "Play");
+    $("prev").disabled = cursor === 0;
+    $("next").disabled = cursor >= N;
+    stepBtn.forEach(function (b, i) {
+      var cls = i < st ? "done" : i === st ? "current" : "";
+      if (b.className !== cls) b.className = cls;
+      if (i === st) b.setAttribute("aria-current", "step"); else b.removeAttribute("aria-current");
+    });
+    if (st !== lastAnnounced && st >= 0) { $("live").textContent = "Step " + (st + 1) + " of " + STEP_NAMES.length + ": " + STEP_NAMES[st]; }
+    lastAnnounced = st;
+  }
+  var CLOCK_W = T_END.toFixed(0).length;
+  function paintClock() {
+    var t;
+    if (cursor >= N) t = T_END;
+    else {
+      var a = cursor ? P[cursor - 1] : 0, b = P[cursor], ta = cursor ? EV[cursor - 1].t : 0;
+      t = ta + (b > a ? clamp((pt - a) / (b - a), 0, 1) : 1) * (EV[cursor].t - ta);
+    }
+    var txt = "t = " + ("\u2007\u2007\u2007\u2007\u2007\u2007" + t.toFixed(0)).slice(-CLOCK_W) + " ms of " + T_END.toFixed(0) + " ms recorded";
+    if (txt !== lastClock) { lastClock = txt; $("clock").textContent = txt; }
+  }
+  function paintSteps() {
+    var st = currentStep();
+    for (var i = 0; i < stepFill.length; i++) {
+      var v = i < st ? 1 : i > st ? 0 : 1;
+      if (i === st && stepFirst[i] >= 0) {
+        var a = P[stepFirst[i]], b = P[stepEnd[i] - 1];
+        v = b > a ? clamp((pt - a) / (b - a), 0.04, 1) : 1;
+      }
+      v = Math.round(v * 500) / 500;
+      if (stepVal[i] !== v) { stepVal[i] = v; stepFill[i].style.transform = "scaleX(" + v + ")"; }
+    }
+  }
+
+  // ---- Terminal scrolling: eased, and only ever the terminal itself -----
+  function scrollStep(dt) {
+    if (scrollDirty) {           // one layout read per content change, before any write this frame
+      scrollDirty = false;
+      scrollTarget = Math.max(0, term.scrollHeight - term.clientHeight);
+      scrollPos = term.scrollTop;
+    }
+    if (!follow) return false;
+    var d = scrollTarget - scrollPos;
+    if (Math.abs(d) < 0.5) return false;
+    if (reduce) scrollPos = scrollTarget;
+    else {
+      // Exponential ease with a floor on speed, so the tail does not crawl.
+      var stepPx = d * (1 - Math.exp(-dt / 110));
+      if (Math.abs(stepPx) < 0.6) stepPx = d > 0 ? Math.min(d, 0.6) : Math.max(d, -0.6);
+      var cap = dt * 2.2;      // and a ceiling, so a tall new block glides in rather than snapping
+      if (stepPx > cap) stepPx = cap; else if (stepPx < -cap) stepPx = -cap;
+      scrollPos += stepPx;
+    }
+    term.scrollTop = scrollPos;
+    return true;
+  }
+  ["wheel", "touchstart", "pointerdown", "keydown"].forEach(function (name) {
+    term.addEventListener(name, function () { follow = false; }, { passive: true });
+  });
+  term.addEventListener("scroll", function () {
+    if (!follow && term.scrollTop >= term.scrollHeight - term.clientHeight - 4) { follow = true; scrollDirty = true; kick(); }
+  }, { passive: true });
+  term.addEventListener("toggle", function () { scrollDirty = true; kick(); }, true);
+
+  // ---- The one clock ------------------------------------------------------
+  var raf = 0, lastNow = 0;
+  function kick() { if (!raf) { lastNow = 0; raf = requestAnimationFrame(frame); } }
+  function frame(now) {
+    raf = 0;
+    var dt = lastNow ? Math.min(now - lastNow, 100) : 16, busy = false;
+    lastNow = now;
+    if (playing && !reduce) {
+      pt += dt;
+      var k = 0;
+      while (cursor < N && P[cursor] <= pt) { apply(cursor, true, k++); cursor++; }
+      if (k) { follow = true; }
+      if (cursor >= N && pt >= TOTAL) { playing = false; pt = P[N - 1]; k = 1; } else busy = true;
+      if (k) syncUI();
+    }
+    paintClock();
+    paintSteps();
+    if (scrollStep(dt)) busy = true;
+    if (busy) raf = requestAnimationFrame(frame);
+  }
+  function pause() {
+    if (!playing) return;
+    playing = false; clearTimeout(reduceTimer); reduceTimer = null;
+    syncUI();
+  }
+  function reduceTick() {      // reduced motion: no streaming, one whole step at a time
+    if (!playing) return;
+    if (cursor >= N) { playing = false; syncUI(); return; }
+    seek(stepEnd[Math.min(currentStep() + 1, STEP_NAMES.length - 1)], false);
+    reduceTimer = setTimeout(reduceTick, 2600);
+  }
+  function play() {
+    if (cursor >= N) { userPicked = false; seek(0, false); }
+    playing = true; follow = true; syncUI();
+    if (reduce) reduceTick(); else kick();
+  }
+  function toggle() { if (playing) pause(); else play(); }
+  function stepTo(dir) {
+    pause();
+    var st = currentStep();
+    if (dir > 0) seek(stepEnd[Math.min(st + 1, STEP_NAMES.length - 1)], true);
+    else seek(st <= 0 ? 0 : stepEnd[st - 1], true);
+  }
+
+  $("play").addEventListener("click", toggle);
   $("next").addEventListener("click", function () { stepTo(1); });
   $("prev").addEventListener("click", function () { stepTo(-1); });
-  $("restart").addEventListener("click", function () { stop(); userPicked = false; selected = null; goto(0); });
+  $("restart").addEventListener("click", function () { pause(); userPicked = false; seek(0, false); });
   document.addEventListener("keydown", function (ev) {
     var t = ev.target, tag = t && t.tagName;
     if (ev.altKey || ev.ctrlKey || ev.metaKey) return;
     if (ev.key === "ArrowRight" && tag !== "PRE" && t.id !== "term") { stepTo(1); ev.preventDefault(); }
     else if (ev.key === "ArrowLeft" && tag !== "PRE" && t.id !== "term") { stepTo(-1); ev.preventDefault(); }
-    else if (ev.key === " " && tag !== "BUTTON" && tag !== "SUMMARY") { ev.preventDefault(); if (playing) { stop(); render(); } else play(); }
+    else if (ev.key === " " && tag !== "BUTTON" && tag !== "SUMMARY") { ev.preventDefault(); toggle(); }
   });
 
+  // ---- Static parts ------------------------------------------------------
   $("prov").textContent = "agent: " + S.provider;
   var h = S.host || {};
   $("foot").innerHTML = "<span>Recorded " + esc((S.recorded_at || "").slice(0, 10)) + " against real microVMs: " + esc(h.firecracker || "Firecracker") + ", guest Linux " + esc((h.guest_kernel || "").split(" ")[0]) + ".</span>" +
@@ -446,7 +642,7 @@
     var max = Math.max.apply(null, items.map(function (x) { return x[1].p99; }));
     $("bars").innerHTML = items.map(function (x) {
       var v = x[1];
-      return '<div class="bar"><div class="lab"><span>' + esc(x[0]) + "</span><span>p50 " + ms(v.p50) + " ms · p99 " + ms(v.p99) + ' ms</span></div><div class="track" role="img" aria-label="' + esc(x[0]) + ": p50 " + ms(v.p50) + " milliseconds, p99 " + ms(v.p99) + ' milliseconds"><div class="fill" data-w="' + (v.p50 / max * 100) + '"></div><div class="p99" style="left:calc(' + (v.p99 / max * 100) + '% - 2px)"></div></div></div>';
+      return '<div class="bar"><div class="lab"><span>' + esc(x[0]) + "</span><span>p50 " + ms(v.p50) + " ms · p99 " + ms(v.p99) + ' ms</span></div><div class="track" role="img" aria-label="' + esc(x[0]) + ": p50 " + ms(v.p50) + " milliseconds, p99 " + ms(v.p99) + ' milliseconds"><div class="fill" style="--v:' + (v.p50 / max) + '"></div><div class="p99" style="left:calc(' + (v.p99 / max * 100) + '% - 2px)"></div></div></div>';
     }).join("");
     $("barNote").textContent = "Bar is p50, tick is p99. n = " + items.map(function (x) { return x[1].n; }).join(" / ") + ". All start from no process and end when the guest agent answers. Restore is " + (R.cold_boot_ms.p50 / R.restore_ms.p50).toFixed(1) + "× faster than cold boot at p50.";
     $("benchEnv").textContent = "nested virtualization: KVM inside WSL2, slower than bare metal";
@@ -457,15 +653,27 @@
       [String(R.max_concurrent.vms), "microVMs run at once, all up in " + ms(R.max_concurrent.start_all_ms) + " ms"]
     ];
     $("tiles").innerHTML = tiles.map(function (t) { return '<div class="tile"><div class="v">' + esc(t[0]) + '</div><div class="k">' + esc(t[1]) + "</div></div>"; }).join("");
-    requestAnimationFrame(function () { document.querySelectorAll(".fill[data-w]").forEach(function (el) { el.style.width = el.getAttribute("data-w") + "%"; }); });
+    // The bars grow when they scroll into view.
+    if ("IntersectionObserver" in window && !reduce) {
+      var bio = new IntersectionObserver(function (entries) {
+        if (entries[0].isIntersecting) { bio.disconnect(); $("bars").classList.add("in"); }
+      }, { threshold: 0.35 });
+      bio.observe($("bars"));
+    } else $("bars").classList.add("in");
   } else {
     document.querySelector(".bench").classList.add("gone");
   }
 
-  render();
+  // ---- Start -------------------------------------------------------------
+  paintTree(false);
+  syncUI(); paintClock(); paintSteps();
   // ?step=N opens the demo at the end of step N; ?autoplay=0 keeps it still.
   var q = new URLSearchParams(location.search), deep = parseInt(q.get("step"), 10);
-  if (deep >= 1 && deep <= STEP_NAMES.length) goto(stepEnd[deep - 1]);
+  if (deep >= 1 && deep <= STEP_NAMES.length) {
+    document.body.classList.add("noanim");       // open already settled, not mid-transition
+    seek(stepEnd[deep - 1], false);
+    requestAnimationFrame(function () { requestAnimationFrame(function () { document.body.classList.remove("noanim"); }); });
+  }
   // Start on its own once the demo is actually on screen, unless the visitor
   // asked for reduced motion.
   if (!reduce && !deep && q.get("autoplay") !== "0" && "IntersectionObserver" in window) {
@@ -473,7 +681,7 @@
     var io = new IntersectionObserver(function (entries) {
       if (!started && entries[0].isIntersecting) { started = true; io.disconnect(); setTimeout(function () { if (cursor === 0 && !playing) play(); }, 600); }
     }, { threshold: 0.4 });
-    io.observe($("term"));
+    io.observe(term);
   }
 })();
 </script>
